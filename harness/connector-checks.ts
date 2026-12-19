@@ -64,6 +64,8 @@ export async function verifyConnectors() {
   const results: CheckResult[] = [];
   const tab = (name: string) => (document.querySelector(`.tab-bar [data-tab="${name}"]`) as HTMLElement).click();
   const modal = () => document.querySelector<HTMLElement>(".modal-backdrop:not(.hidden) .modal");
+  /** The needles the open project form offers to add. */
+  const offeredIds = (): string[] => [...modal()!.querySelectorAll<HTMLElement>('[data-el="tool-add"] [data-act="tool-use"]')].map((o) => o.dataset.id!);
   const made: string[] = [];
   let projectId = "";
 
@@ -89,7 +91,7 @@ export async function verifyConnectors() {
     await waitFor(() => !!document.querySelector(".projects"), "the projects");
     document.querySelector(".projects")!.dispatchEvent(new CustomEvent("edit-project", { bubbles: true, detail: projectId }));
     await waitFor(() => !!modal()?.querySelector('[data-el="tool-add"]'), "the project's needles");
-    const offered = [...modal()!.querySelectorAll<HTMLOptionElement>('[data-el="tool-add"] option')].map((o) => o.value);
+    const offered = offeredIds();
     check(results, "a project with ChiaoGoo small tips is offered the Lotus Yarns small cable, and one not said", offered.includes(lotus.id) && offered.includes(unsure.id), offered.join());
     check(results, "…not the KnitPro cable, nor a large one", !offered.includes(knitpro.id) && !offered.includes(large.id));
     const hint = modal()!.querySelector('[data-el="tool-unfit"]')?.textContent ?? "";
@@ -97,15 +99,12 @@ export async function verifyConnectors() {
     // The tips taken off: every cable is offered again.
     modal()!.querySelector<HTMLElement>(`[data-act="tool-free"][data-id="${tips.id}"]`)!.click();
     await waitFor(() => !modal()!.querySelector('[data-el="tool-unfit"]'), "everything offered");
-    const all = [...modal()!.querySelectorAll<HTMLOptionElement>('[data-el="tool-add"] option')].map((o) => o.value);
+    const all = offeredIds();
     check(results, "without the tips on it, every cable is offered", [lotus.id, knitpro.id, large.id, unsure.id].every((id) => all.includes(id)));
     // A KnitPro cable on it: the ChiaoGoo tips are not offered.
-    const select = modal()!.querySelector<HTMLSelectElement>('[data-el="tool-add"]')!;
-    select.value = knitpro.id;
-    select.dispatchEvent(new Event("change", { bubbles: true }));
-    modal()!.querySelector<HTMLElement>('[data-act="tool-use"]')!.click();
+    modal()!.querySelector<HTMLElement>(`[data-act="tool-use"][data-id="${knitpro.id}"]`)!.click();
     await waitFor(() => !!modal()!.querySelector('[data-el="tool-unfit"]'), "the tips left out");
-    const now = [...modal()!.querySelectorAll<HTMLOptionElement>('[data-el="tool-add"] option')].map((o) => o.value);
+    const now = offeredIds();
     check(results, "…and the other way round: a KnitPro cable on it, the ChiaoGoo tips are not offered", !now.includes(tips.id) && now.includes(lotus.id) && now.includes(unsure.id), now.join());
     modal()!.querySelector<HTMLElement>('[data-act="cancel"]')?.click();
     await waitFor(() => !modal(), "the form closed");
@@ -118,12 +117,9 @@ export async function verifyConnectors() {
     made.push(`project:${second}`);
     document.querySelector(".projects")!.dispatchEvent(new CustomEvent("edit-project", { bubbles: true, detail: second }));
     await waitFor(() => !!modal()?.querySelector('[data-el="tool-add"]'), "the second project's needles");
-    const option = (id: string) => modal()!.querySelector<HTMLOptionElement>(`[data-el="tool-add"] option[value="${id}"]`);
+    const option = (id: string) => modal()!.querySelector<HTMLElement>(`[data-el="tool-add"] [data-act="tool-use"][data-id="${id}"]`);
     check(results, "a project on a small cable is offered large tips through the adapter, saying so", /with the adapter, large tips on a small cable \(ChiaoGoo\) \(add it too\)/.test(option(big.id)?.textContent ?? ""), option(big.id)?.textContent ?? "not offered");
-    const pick = modal()!.querySelector<HTMLSelectElement>('[data-el="tool-add"]')!;
-    pick.value = adapter.id;
-    pick.dispatchEvent(new Event("change", { bubbles: true }));
-    modal()!.querySelector<HTMLElement>('[data-act="tool-use"]')!.click();
+    option(adapter.id)!.click();
     await waitFor(() => !option(adapter.id), "the adapter on it");
     check(results, "…and with the adapter on it, no more to add", /with the adapter, large tips on a small cable \(ChiaoGoo\)$/.test(option(big.id)?.textContent ?? ""), option(big.id)?.textContent ?? "");
     check(results, "…the KnitPro cable still not offered", !option(knitpro.id));

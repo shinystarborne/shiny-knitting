@@ -100,12 +100,9 @@ export async function verifyTips() {
     tab("projects");
     await waitFor(() => !!document.querySelector(".projects"), "the projects again");
     await edit(cowl.id);
-    const option = modal()!.querySelector<HTMLOptionElement>(`[data-el="tool-add"] option[value="${five.id}"]`)!;
-    check(results, "another project is offered the pair as free, one tip of it", option.closest("optgroup")?.label === "Free" && /one tip free, the other in use on Brioche cowl/.test(option.textContent ?? ""), option.textContent ?? "");
-    const pick = modal()!.querySelector<HTMLSelectElement>('[data-el="tool-add"]')!;
-    pick.value = five.id;
-    pick.dispatchEvent(new Event("change", { bubbles: true }));
-    modal()!.querySelector<HTMLElement>('[data-act="tool-use"]')!.click();
+    const option = modal()!.querySelector<HTMLElement>(`[data-el="tool-add"] [data-act="tool-use"][data-id="${five.id}"]`)!;
+    check(results, "another project is offered the pair as free, one tip of it", option.dataset.group === "free" && /one tip free, the other in use on Brioche cowl/.test(option.textContent ?? ""), option.textContent ?? "");
+    option.click();
     await waitFor(() => !!tip(five.id), "the 5 mm on the second project");
     check(results, "…and taken, it is one tip: the other", tip(five.id)!.value === "one");
     modal()!.querySelector<HTMLElement>('[data-act="save"]')!.click();

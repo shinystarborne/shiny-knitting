@@ -105,14 +105,11 @@ export async function verifyProjects() {
     check(results, "Enter picks the match", f("pattern")!.value === "p3" && search.value === p3 && !!form()!.querySelector<HTMLElement>(".pattern-pick-list")!.hidden, `${f("pattern")!.value} / ${search.value}`);
     check(results, "choosing a pattern offers its title as the name", f("name")!.placeholder.startsWith(p3), f("name")!.placeholder);
     search.blur();
-    const toolSel = () => form()!.querySelector<HTMLSelectElement>('[data-el="tools"] [data-el="tool-add"]')!;
-    const toolUse = () => form()!.querySelector<HTMLButtonElement>('[data-el="tools"] [data-act="tool-use"]')!;
-    change(toolSel(), "t3");
-    toolUse().click();
+    const toolUse = (id: string) => form()!.querySelector<HTMLButtonElement>(`[data-el="tools"] [data-act="tool-use"][data-id="${id}"]`);
+    toolUse("t3")!.click();
     check(results, "a free needle can be chosen", /4 mm circular needle, 40 cm/.test(form()!.querySelector('[data-el="tools"] .tool-list')?.textContent ?? ""));
-    check(results, "a needle on another project is offered, saying where", [...toolSel().querySelectorAll<HTMLOptionElement>('optgroup[label^="On another project"] option')].some((o) => o.value === "t2" && /Gift hat/.test(o.textContent ?? "")));
-    change(toolSel(), "t2");
-    toolUse().click();
+    check(results, "a needle on another project is offered, saying where", toolUse("t2")?.dataset.group === "elsewhere" && /Gift hat/.test(toolUse("t2")?.textContent ?? ""));
+    toolUse("t2")!.click();
 
     const yarnSel = () => form()!.querySelector<HTMLSelectElement>('[data-el="yarns"] [data-el="yarn-add"]')!;
     const lotSel = () => form()!.querySelector<HTMLSelectElement>('[data-el="yarns"] [data-el="yarn-lot"]')!;
@@ -278,8 +275,7 @@ export async function verifyProjects() {
     check(results, "the reader shows the pattern's project and its needles", /Featherweight Lace Sock/.test(pane()!.textContent ?? "") && /2\.5 mm double-pointed/.test(pane()!.textContent ?? ""));
     (pane()!.querySelector('[data-act="project-open"]') as HTMLElement).click();
     await waitFor(() => !!form()?.querySelector('[data-el="tools"] .tool-add'), "the project from the reader");
-    change(form()!.querySelector<HTMLSelectElement>('[data-el="tools"] [data-el="tool-add"]')!, "t3");
-    (form()!.querySelector('[data-el="tools"] [data-act="tool-use"]') as HTMLElement).click();
+    (form()!.querySelector('[data-el="tools"] [data-act="tool-use"][data-id="t3"]') as HTMLElement).click();
     (form()!.querySelector('[data-act="save"]') as HTMLElement).click();
     await waitFor(() => /4 mm circular needle, 40 cm/.test(pane()?.textContent ?? ""), "the pane to show the new needle");
     check(results, "a needle chosen from the reader shows in its pane", activeOn("t3") === "pr1");

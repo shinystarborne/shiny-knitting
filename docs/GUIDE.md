@@ -173,7 +173,11 @@ the Needles & hooks tab and the stash both say so, and filter on it.
 **Starting one.** **+ New project** on the tab, or **+ Start a project** in the
 side pane of an open pattern, which fills the pattern in. Choose its needles
 and yarn there: free ones first, then those on another project, which are moved
-over. A yarn bought in more than one dye lot asks which lot, since that is the
+over. With a big needle case, search the needles: a number is a size or a
+length (`4` finds 4 mm needles, `4 80` a 4 mm needle on an 80 cm cable), and a
+word finds a brand or a kind. **Kind** and **System** narrow the list further:
+choose ChiaoGoo / Lotus and only ChiaoGoo tips and the cables that fit them
+are left. Click a needle, or press `Enter` on it, to add it. A yarn bought in more than one dye lot asks which lot, since that is the
 one knitted from and the one its leftover goes back to. Left without a name, a
 project takes its pattern's.
 

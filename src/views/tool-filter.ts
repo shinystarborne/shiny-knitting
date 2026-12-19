@@ -205,6 +205,95 @@ export function fitsOnProject(t: Tool, onIt: Tool[], owned: Tool[] = []): boolea
   return fitOnProject(t, onIt, owned).fits;
 }
 
+/** The kinds that belong to a system: tips, the cables they go on, and the adapters between. */
+const SYSTEM_KINDS = new Set(["tips", "cable", "adapter"]);
+
+/**
+ * The system an interchangeable piece belongs to: as said, else as its brand
+ * says (Lotus Yarns is ChiaoGoo's). "" for a fixed needle or a hook, and for
+ * a piece whose system is not known.
+ */
+export function systemOf(t: Tool): string {
+  if (!SYSTEM_KINDS.has(t.kind)) return "";
+  return t.connector || connectorOfBrand(t.brand);
+}
+
+/** Kinds by a short name, for the picker's choices: "Tips", "DPNs". */
+const KIND_SHORT: Record<string, string> = {
+  circular: "Circular",
+  tips: "Tips",
+  cable: "Cables",
+  dpn: "DPNs",
+  straight: "Straights",
+  hook: "Hooks",
+  adapter: "Adapters",
+};
+
+/** The order kinds are offered in: what goes on a project most often first. */
+export const KIND_ORDER = ["circular", "tips", "cable", "dpn", "straight", "hook", "adapter"];
+
+export function kindShort(kind: string): string {
+  return KIND_SHORT[kind] ?? kindLabel(kind);
+}
+
+/** Systems by a short name, for the picker's choices. */
+const SYSTEM_SHORT: Record<string, string> = {
+  chiaogoo: "ChiaoGoo / Lotus",
+  knitpro: "KnitPro",
+  addi: "addi click",
+  hiyahiya: "HiyaHiya",
+  lykke: "Lykke",
+};
+
+export function systemShort(system: string): string {
+  return SYSTEM_SHORT[system] ?? connectorLabel(system);
+}
+
+/** What the picker narrows by: words typed, a kind, a system; each empty for any. */
+export interface PickerFilter {
+  search: string;
+  kind: string;
+  system: string;
+}
+
+/**
+ * Whether a tool is one the picker shows for what is typed and chosen. Every
+ * word typed has to match: a number is a size in mm or a length in cm ("4"
+ * is a 4 mm needle and not a 40 cm one; "4 80" a 4 mm on an 80 cm cable),
+ * with "mm" or "cm" after it only that; any other word is looked for in the
+ * name, the kind, the system, the brand, the material, the project and the
+ * notes.
+ */
+export function pickerMatches(t: Tool, f: PickerFilter): boolean {
+  if (f.kind && t.kind !== f.kind) return false;
+  if (f.system && systemOf(t) !== f.system) return false;
+  const words = f.search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const system = systemOf(t);
+  const text = [
+    describe(t),
+    kindLabel(t.kind),
+    kindShort(t.kind),
+    t.kind === "dpn" ? "dpn" : "",
+    system ? `${connectorLabel(system)} ${systemShort(system)}` : "",
+    t.brand,
+    materialLabel(t.material),
+    projectName(t),
+    t.notes,
+  ]
+    .join(" ")
+    .toLowerCase();
+  const same = (a: number, b: number) => a > 0 && Math.abs(a - b) < 0.001;
+  return words.every((w) => {
+    const n = /^(\d+(?:[.,]\d+)?)(mm|cm)?$/.exec(w);
+    if (!n) return text.includes(w);
+    const value = Number(n[1].replace(",", "."));
+    const mm = hasSize(t.kind) && same(t.sizeMm, value);
+    const cm = same(t.cableCm, value) || same(t.lengthCm, value);
+    return n[2] === "mm" ? mm : n[2] === "cm" ? cm : mm || cm;
+  });
+}
+
 /** The brand as a filter key: the same brand typed two ways is one box. */
 const brandKey = (brand: string): string => brand.trim().toLowerCase();
 

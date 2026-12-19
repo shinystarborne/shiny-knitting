@@ -2155,6 +2155,49 @@ button.link:hover { color: var(--bad-text); text-decoration-color: currentColor;
 [data-tool-panel] select { font-size: 12px; min-width: 0; flex: 1; }
 .tool-add { display: flex; gap: 6px; }
 .tool-add button { font-size: 12px; padding: 4px 10px; }
+/* A project's needles to add: searched, narrowed by kind and system, each one a button. */
+.tool-add.tool-pick { flex-direction: column; gap: 6px; }
+.tool-find { font-size: 13px; }
+.tool-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.tool-chips[hidden] { display: none; }
+.tool-chips-label { font-size: 11px; color: var(--text-dim); min-width: 48px; }
+.tool-add button.tool-chip { border: 1px solid transparent; cursor: pointer; font: inherit; font-size: 11px; padding: 2px 8px; }
+.tool-add button.tool-chip:hover { color: var(--text); border-color: var(--border); }
+.tool-add button.tool-chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
+.tool-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 240px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px;
+  background: var(--bg-input);
+}
+.tool-options .hint { margin: 4px 6px; }
+.tool-options-head { margin: 6px 6px 2px; font-size: 11px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.04em; }
+.tool-options-head:first-child { margin-top: 2px; }
+.tool-add button.tool-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  width: 100%;
+  text-align: left;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+.tool-add button.tool-option:hover,
+.tool-add button.tool-option:focus-visible { background: var(--bg-raised); border-color: var(--border); outline: none; }
+.tool-option small { color: var(--text-dim); font-size: 11px; }
+.tool-count { margin: 0; }
+.tool-count .link { font-size: 12px; padding: 0; }
 
 /* A field you can type in or pick from: the ▾ sits inside the field's right
    edge, and the list opens under it. */

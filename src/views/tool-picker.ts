@@ -1,19 +1,37 @@
 import type { Tool } from "../api";
-import { describe, fitOnProject, isFree, kindLabel, projectName, tipsFree } from "./tool-filter";
+import {
+  describe,
+  fitOnProject,
+  isFree,
+  KIND_ORDER,
+  kindLabel,
+  kindShort,
+  pickerMatches,
+  projectName,
+  systemOf,
+  systemShort,
+  tipsFree,
+  type PickerFilter,
+} from "./tool-filter";
+
+/** One tool offered: which group it is in, and what is said beside it. */
+interface Offer {
+  tool: Tool;
+  group: "free" | "elsewhere";
+  note: string;
+}
 
 /**
- * Choosing a project's needles and hooks: the ones on it, each with ✕, and a
- * list to add from with a Use button.
- *
- * Shared by the reader's side pane, which saves at once, and the pattern's
- * details form, which saves with the form; the two only differ in what
- * `onAdd` and `onRemove` do.
+ * Choosing a project's needles and hooks: the ones on it, each with ✕, and
+ * the rest to add from, searched and narrowed by kind and system.
  *
  * The list offers free tools first, then the ones on another project, since a
  * needle often moves from one project to the next; choosing one of those
- * moves it. Choosing only arms Use, rather than putting the tool on at once:
- * arrowing through a closed list changes it at every step, so each key press
- * would put another needle on the project.
+ * moves it. Each is a button, so the arrow keys only move between them and
+ * nothing goes on the project until one is clicked or Enter is pressed on it.
+ *
+ * What is typed and chosen stays while the project's tools change, so adding
+ * several 4 mm pieces is one search.
  */
 export class ToolPicker {
   private host: HTMLElement;
@@ -21,6 +39,8 @@ export class ToolPicker {
   private onRemove: (id: string) => void;
   /** Interchangeable tips on it: the pair (""), or one tip ("one"). */
   private onTip: (id: string, tip: "" | "one") => void;
+  private filter: PickerFilter = { search: "", kind: "", system: "" };
+  private offers: Offer[] = [];
 
   constructor(host: HTMLElement, onAdd: (id: string) => void, onRemove: (id: string) => void, onTip: (id: string, tip: "" | "one") => void = () => {}) {
     this.host = host;
@@ -30,23 +50,80 @@ export class ToolPicker {
     host.addEventListener("click", (e) => {
       const btn = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-act]");
       if (!btn || !host.contains(btn)) return;
-      if (btn.dataset.act === "tool-free") {
+      const act = btn.dataset.act;
+      if (act === "tool-free") {
         e.preventDefault();
         this.onRemove(btn.dataset.id!);
       }
-      if (btn.dataset.act === "tool-use") {
+      if (act === "tool-use") {
         e.preventDefault();
-        const select = host.querySelector<HTMLSelectElement>('[data-el="tool-add"]');
-        if (select?.value) this.onAdd(select.value);
+        this.onAdd(btn.dataset.id!);
+        // Back to the search, for the next piece.
+        this.find()?.focus();
       }
+      if (act === "tool-kind" || act === "tool-system") {
+        e.preventDefault();
+        const key = act === "tool-kind" ? "kind" : "system";
+        this.filter[key] = btn.dataset.value ?? "";
+        this.paintOptions();
+      }
+      if (act === "tool-clear") {
+        e.preventDefault();
+        this.filter = { search: "", kind: "", system: "" };
+        const find = this.find();
+        if (find) find.value = "";
+        this.paintOptions();
+        find?.focus();
+      }
+    });
+    host.addEventListener("input", (e) => {
+      const input = e.target as HTMLInputElement;
+      if (input.dataset.el !== "tool-find") return;
+      this.filter.search = input.value;
+      this.paintOptions();
     });
     host.addEventListener("change", (e) => {
       const select = e.target as HTMLSelectElement;
-      if (select.dataset.tip !== undefined) return this.onTip(select.dataset.tip, select.value as "" | "one");
-      if (select.dataset.el !== "tool-add") return;
-      const use = host.querySelector<HTMLButtonElement>('[data-act="tool-use"]');
-      if (use) use.disabled = !select.value;
+      if (select.dataset.tip !== undefined) this.onTip(select.dataset.tip, select.value as "" | "one");
     });
+    host.addEventListener("keydown", (e) => this.onKey(e));
+  }
+
+  private find(): HTMLInputElement | null {
+    return this.host.querySelector<HTMLInputElement>('[data-el="tool-find"]');
+  }
+
+  private shownButtons(): HTMLButtonElement[] {
+    return [...this.host.querySelectorAll<HTMLButtonElement>('[data-el="tool-options"] [data-act="tool-use"]')];
+  }
+
+  /** Down from the search into the list, and up and down it; Enter in the search takes the only match. */
+  private onKey(e: KeyboardEvent): void {
+    const target = e.target as HTMLElement;
+    const buttons = this.shownButtons();
+    if (target.dataset.el === "tool-find") {
+      if (e.key === "ArrowDown" && buttons.length) {
+        e.preventDefault();
+        buttons[0].focus();
+      }
+      if (e.key === "Enter") {
+        // Never the form's own Enter: a search is not a save.
+        e.preventDefault();
+        e.stopPropagation();
+        if (buttons.length === 1) buttons[0].click();
+        else buttons[0]?.focus();
+      }
+      return;
+    }
+    const at = buttons.indexOf(target as HTMLButtonElement);
+    if (at < 0) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const next = at + (e.key === "ArrowDown" ? 1 : -1);
+      if (next < 0) this.find()?.focus();
+      else buttons[Math.min(next, buttons.length - 1)].focus();
+    }
+    if (e.key === "Enter") e.stopPropagation();
   }
 
   /**
@@ -55,6 +132,7 @@ export class ToolPicker {
    * that has not saved yet passes copies showing what they will be.
    */
   render(tools: Tool[], chosen: Set<string>, emptyHint: string, tips: Map<string, string> = new Map()): void {
+    const hadFocus = this.host.contains(document.activeElement) && (document.activeElement as HTMLElement).dataset.el === "tool-find";
     const mine = tools.filter((t) => chosen.has(t.id));
     // Tips the project's cable does not take, or a cable its tips do not, are not offered.
     const others = tools.filter((t) => !chosen.has(t.id));
@@ -68,17 +146,29 @@ export class ToolPicker {
           [...new Set(unfit.map((t) => describe(t)))].slice(0, 3).join("; "),
         )}${unfit.length > 3 ? "…" : ""}.</p>`
       : "";
-    const free = rest.filter(isFree);
-    const elsewhere = rest.filter((t) => !isFree(t));
-    const option = (t: Tool, note = "") => {
+    const noteOf = (t: Tool, where: string): string => {
       // Said when it only fits through an adapter, and whether that is on it yet.
       const via = fit.get(t.id)?.via;
       const through = via ? `with the ${describe(via).replace(/^Adapter/, "adapter")}${chosen.has(via.id) ? "" : " (add it too)"}` : "";
       // A pair with one tip on another project: the other is free.
-      const half = t.kind === "tips" && tipsFree(t) === 1 && !chosen.has(t.id) ? `one tip free, the other in use on ${t.uses.find((u) => u.projectId)?.projectName ?? "a project"}` : "";
-      const notes = [note, half, through].filter(Boolean).join("; ");
-      return `<option value="${t.id}">${escapeHtml(describe(t))}${notes ? ` — ${escapeHtml(notes)}` : ""}</option>`;
+      const half = t.kind === "tips" && tipsFree(t) === 1 ? `one tip free, the other in use on ${t.uses.find((u) => u.projectId)?.projectName ?? "a project"}` : "";
+      return [where, half, through].filter(Boolean).join("; ");
     };
+    // By kind, then smallest first, as a needle case is laid out; cables by length.
+    const kindAt = (t: Tool) => (KIND_ORDER.indexOf(t.kind) + KIND_ORDER.length + 1) % (KIND_ORDER.length + 1);
+    const bySize = (a: Tool, b: Tool) =>
+      kindAt(a) - kindAt(b) || a.sizeMm - b.sizeMm || a.cableCm - b.cableCm || a.lengthCm - b.lengthCm || describe(a).localeCompare(describe(b));
+    this.offers = [
+      ...rest.filter(isFree).sort(bySize).map((t): Offer => ({ tool: t, group: "free", note: noteOf(t, "") })),
+      ...rest
+        .filter((t) => !isFree(t))
+        .sort(bySize)
+        .map((t): Offer => ({ tool: t, group: "elsewhere", note: noteOf(t, `on ${projectName(t)}`) })),
+    ];
+    // A kind or system chosen before and no longer offered: everything again.
+    if (this.filter.kind && !rest.some((t) => t.kind === this.filter.kind)) this.filter.kind = "";
+    if (this.filter.system && !rest.some((t) => systemOf(t) === this.filter.system)) this.filter.system = "";
+
     this.host.innerHTML = `
       ${
         mine.length
@@ -103,24 +193,71 @@ export class ToolPicker {
       }
       ${
         rest.length
-          ? `<div class="tool-add">
-              <select data-el="tool-add" aria-label="A needle or hook to use on this project">
-                <option value="">Choose a needle or hook…</option>
-                ${free.length ? `<optgroup label="Free">${free.map((t) => option(t)).join("")}</optgroup>` : ""}
-                ${
-                  elsewhere.length
-                    ? `<optgroup label="On another project — moves it here">${elsewhere
-                        .map((t) => option(t, `on ${projectName(t)}`))
-                        .join("")}</optgroup>`
-                    : ""
-                }
-              </select>
-              <button type="button" class="ghost" data-act="tool-use" disabled title="Use on this project">Use</button>
+          ? `<div class="tool-add tool-pick" data-el="tool-add">
+              <input type="search" class="tool-find" data-el="tool-find" value="${escapeHtml(this.filter.search)}"
+                placeholder="Search: 4 mm, 80 cm, brand…" aria-label="Search the needles and hooks to add" autocomplete="off" />
+              <div class="tool-chips" data-el="tool-kinds"></div>
+              <div class="tool-chips" data-el="tool-systems"></div>
+              <div class="tool-options" data-el="tool-options"></div>
             </div>`
           : `<p class="hint">${tools.length ? (unfit.length ? "Nothing else fits the needles on this project." : "Every needle and hook is already on this project.") : "Needles and hooks are added in the Needles &amp; hooks tab."}</p>`
       }
       ${unfitHint}
     `;
+    this.paintOptions();
+    if (hadFocus) {
+      const find = this.find();
+      find?.focus();
+      find?.setSelectionRange(find.value.length, find.value.length);
+    }
+  }
+
+  /** The choices and the list, for what is typed and chosen now; the search field is left as it is. */
+  private paintOptions(): void {
+    const list = this.host.querySelector<HTMLElement>('[data-el="tool-options"]');
+    if (!list) return;
+    const offered = this.offers.map((o) => o.tool);
+    // Kinds there are to choose from, and systems: each only with two or more to choose between.
+    const kinds = KIND_ORDER.filter((k) => offered.some((t) => t.kind === k));
+    const systems = [...new Set(offered.map(systemOf).filter(Boolean))].sort((a, b) => systemShort(a).localeCompare(systemShort(b)));
+    const unsystemed = offered.some((t) => !systemOf(t));
+    const chips = (act: string, label: string, values: string[], chosen: string, name: (v: string) => string) =>
+      `<span class="tool-chips-label">${label}</span>${["", ...values]
+        .map(
+          (v) =>
+            `<button type="button" class="tag tool-chip${v === chosen ? " on" : ""}" data-act="${act}" data-value="${escapeHtml(v)}" aria-pressed="${v === chosen}">${escapeHtml(v ? name(v) : "All")}</button>`,
+        )
+        .join("")}`;
+    const kindRow = this.host.querySelector<HTMLElement>('[data-el="tool-kinds"]')!;
+    kindRow.hidden = kinds.length < 2;
+    kindRow.innerHTML = kinds.length < 2 ? "" : chips("tool-kind", "Kind", kinds, this.filter.kind, kindShort);
+    const systemRow = this.host.querySelector<HTMLElement>('[data-el="tool-systems"]')!;
+    const showSystems = systems.length > 1 || (systems.length === 1 && unsystemed);
+    systemRow.hidden = !showSystems;
+    systemRow.innerHTML = showSystems ? chips("tool-system", "System", systems, this.filter.system, systemShort) : "";
+
+    const shown = this.offers.filter((o) => pickerMatches(o.tool, this.filter));
+    const section = (group: Offer["group"], head: string) => {
+      const items = shown.filter((o) => o.group === group);
+      if (!items.length) return "";
+      return `<p class="tool-options-head">${head}</p>${items
+        .map(
+          (o) => `<button type="button" class="tool-option" data-act="tool-use" data-id="${o.tool.id}" data-group="${group}"
+            title="Use on this project${group === "elsewhere" ? "; it moves here" : ""}">
+            <span>${escapeHtml(describe(o.tool))}</span>${o.note ? `<small>${escapeHtml(o.note)}</small>` : ""}</button>`,
+        )
+        .join("")}`;
+    };
+    const narrowed = !!(this.filter.search.trim() || this.filter.kind || this.filter.system);
+    list.innerHTML = shown.length
+      ? `${section("free", "Free")}${section("elsewhere", "On another project — moves it here")}`
+      : `<p class="hint">Nothing matches.</p>`;
+    this.host.querySelector('[data-el="tool-count"]')?.remove();
+    if (narrowed)
+      list.insertAdjacentHTML(
+        "afterend",
+        `<p class="hint tool-count" data-el="tool-count">${shown.length} of ${this.offers.length} shown · <button type="button" class="link" data-act="tool-clear">Show all</button></p>`,
+      );
   }
 }
 
