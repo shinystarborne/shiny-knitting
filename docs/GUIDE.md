@@ -386,6 +386,22 @@ typed in.
   one small round at the underarm to split evenly. Each increase round is
   written out (`*K3, M1* 6 times, *K2, M1* 54 times`), then the split, body and
   sleeves as for the raglan.
+- **Hat**, a beanie from the brim up in the round. Give the stitches of the
+  gauge (rows are optional: without them the crown's depth is estimated),
+  the head, typed or from someone in People, and the stitch pattern:
+  stocking stitch, a rib from 1x1 to 6x6, or **Another rib…** with its own
+  knits and purls. The cast-on is the head less the negative ease (10% to
+  start with), a whole number of the rib's repeats (a multiple of 8 in
+  stocking stitch). Under **Crowns** are the crowns that count has, each
+  drawn from above: **Following the rib**, the purls narrowed and then the
+  knits so the rib runs to the top; crowns in **sections**, as many as divide
+  the repeats evenly (4 to 12), the decrease lines as **Decreases** says
+  (swirled right with k2tog, left with ssk, paired lines, or raised spokes
+  with a centred double decrease); and a **Gathered top**. Click one to knit
+  it. **Other counts** offers a repeat or two either way, with the crowns in
+  sections each has. Out come the length to knit before the crown, the
+  crown round by round, the yarn, and the steps. **Height** is from the
+  brim's edge to the top; left empty, it comes from the head.
 - **Stitches for a size**: the stitches for a width, fitted to a stitch
   pattern's repeat (a multiple of 4 plus 2), and the rows for a length, with
   what they actually measure.

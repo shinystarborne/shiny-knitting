@@ -56,6 +56,7 @@ export const CHECKS = [
   "__toolPriceChecks",
   "__lightboxChecks",
   "__sockChecks",
+  "__hatChecks",
   "__sizeChecks",
   "__knitTimeChecks",
   "__yarnNeedChecks",

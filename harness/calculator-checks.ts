@@ -205,7 +205,7 @@ export async function verifyCalculators() {
 
     tab("calculators");
     await waitFor(() => !!view()?.querySelector(".calc-inputs"), "the calculators");
-    check(results, "the tab lists the calculators, the raglan first", [...view()!.querySelectorAll<HTMLElement>(".calc-pick")].map((b) => b.dataset.calc).join(",") === "raglan,yoke,socks,size,evenly,regauge,held,charts,crochet" && !!view()!.querySelector('.calc-pick.on[data-calc="raglan"]'));
+    check(results, "the tab lists the calculators, the raglan first", [...view()!.querySelectorAll<HTMLElement>(".calc-pick")].map((b) => b.dataset.calc).join(",") === "raglan,yoke,socks,hat,size,evenly,regauge,held,charts,crochet" && !!view()!.querySelector('.calc-pick.on[data-calc="raglan"]'));
     check(results, "with nothing given, it says what it needs first", /Gauge needed/.test(results_()), results_());
 
     // A swatch gives the gauge; typing one over it un-picks the swatch.

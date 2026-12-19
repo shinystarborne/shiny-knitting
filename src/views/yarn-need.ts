@@ -48,6 +48,11 @@ export function sweaterArea(
  * half its length (it narrows), and the heel's own: a flap and its gusset,
  * or a short-row or afterthought heel's cup.
  */
+/** A hat's knitted area, in cm²: its tube up to the crown, and the crown as a cone, its round by half its depth. */
+export function hatArea(r: { around: number; bodyCm: number; crownCm: number }): number {
+  return r.around * (r.bodyCm + r.crownCm / 2);
+}
+
 export function socksArea(r: SockResult, input: SockInput): number {
   const spc = input.gauge.sts / 10;
   const rpc = input.gauge.rows / 10;

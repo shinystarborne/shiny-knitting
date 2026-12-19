@@ -10,17 +10,19 @@ import { longDate } from "./project-form";
 import { ChartList } from "./charts";
 import { CrochetDiagrams } from "./crochet-diagrams";
 import { familyByMetres, grouped, weightLabel } from "./yarn-weight";
-import { familyByGauge, inYarn, metresForArea, socksArea, stashFor, sweaterArea } from "./yarn-need";
+import { familyByGauge, hatArea, inYarn, metresForArea, socksArea, stashFor, sweaterArea } from "./yarn-need";
 import { figureCaption, measureFigure } from "./measure-figures";
 import { HEELS, sock, sockSteps, TOES, type HeelKey, type SockDirection, type SockInput, type ToeKey } from "./socks";
+import { DECREASES, everyRounds, hat, HAT_STITCHES, hatSteps, MAX_RIB, type Crown, type DecreaseKey, type HatInput, type HatResult } from "./hat";
 import { stepList } from "./steps";
 
-type Calc = "raglan" | "yoke" | "socks" | "size" | "evenly" | "regauge" | "held" | "charts" | "crochet";
+type Calc = "raglan" | "yoke" | "socks" | "hat" | "size" | "evenly" | "regauge" | "held" | "charts" | "crochet";
 
 const CALCS: { key: Calc; label: string; hint: string }[] = [
   { key: "raglan", label: "Raglan sweater", hint: "Top-down, bottom-up, or a cardigan" },
   { key: "yoke", label: "Round yoke (lopapeysa)", hint: "Top-down, in the round" },
   { key: "socks", label: "Socks", hint: "Cuff-down or toe-up, with a choice of heels" },
+  { key: "hat", label: "Hat", hint: "Stocking stitch or a rib, with a choice of crowns" },
   { key: "size", label: "Stitches for a size", hint: "Cast on for a width, rows for a length" },
   { key: "evenly", label: "Increase or decrease evenly", hint: "Spread across a row or round" },
   { key: "regauge", label: "Re-gauge a pattern", hint: "From the pattern's gauge to another" },
@@ -57,6 +59,11 @@ const GARMENT_FIGURES: Record<string, string> = { chest: "chest", upperArm: "upp
 const SOCK_FIELDS: { key: string; label: string; hint?: string; from?: string; start?: number }[] = [
   { key: "footAround", label: "Around the foot", hint: "A tape round the widest part of the foot, just behind the toes", from: "foot_around" },
   { key: "footLength", label: "Foot length", hint: "From the back of the heel to the tip of the longest toe", from: "foot_length" },
+];
+
+/** The hat's field a person's measurements fill. */
+const HAT_FIELDS: { key: string; label: string; hint?: string; from?: string; start?: number }[] = [
+  { key: "head", label: "Head", hint: "Round the forehead, just above the ears", from: "head" },
 ];
 
 /** A heel that is worked one way only, and its fellow the other way. */
@@ -271,7 +278,7 @@ export class CalculatorsView {
   }
 
   /** The gauge picker: one of your swatches, or typed in. */
-  private gaugeBlock(prefix = "", title = "Gauge"): string {
+  private gaugeBlock(prefix = "", title = "Gauge", rowsOptional = false): string {
     const chosen = kept.values[`${prefix}swatch`] ?? "";
     const usable = this.swatches.filter((s) => gaugeOf(s).sts);
     const span = gaugeSpan(this.unit);
@@ -293,7 +300,7 @@ export class CalculatorsView {
         <div class="field-row calc-pair">
           <label class="field"><span>Stitches <em class="hint">per ${span}</em></span>
             <input data-k="${prefix}sts" data-kind="gauge" inputmode="decimal" value="${esc(kept.values[`${prefix}sts`] ?? "")}" placeholder="e.g. 22" /></label>
-          <label class="field"><span>Rows <em class="hint">per ${span}</em></span>
+          <label class="field"><span>Rows <em class="hint">per ${span}${rowsOptional ? ", optional" : ""}</em></span>
             <input data-k="${prefix}rows" data-kind="gauge" inputmode="decimal" value="${esc(kept.values[`${prefix}rows`] ?? "")}" placeholder="e.g. 30" /></label>
         </div>
         ${usable.length ? "" : `<p class="hint">Swatches logged in the Stash can be picked here.</p>`}
@@ -311,6 +318,7 @@ export class CalculatorsView {
     for (const b of this.root.querySelectorAll<HTMLElement>(".calc-pick")) b.classList.toggle("on", b.dataset.calc === calc);
     if (calc === "raglan" || calc === "yoke") this.main.innerHTML = this.garmentForm(calc);
     if (calc === "socks") this.main.innerHTML = this.sockForm();
+    if (calc === "hat") this.main.innerHTML = this.hatForm();
     if (calc === "size") this.main.innerHTML = this.sizeForm();
     if (calc === "evenly") this.main.innerHTML = this.evenlyForm();
     if (calc === "regauge") this.main.innerHTML = this.regaugeForm();
@@ -459,6 +467,61 @@ export class CalculatorsView {
             ${this.lengthField("sockLeg", "Leg", "From the top of the heel to the cuff's edge, the cuff included", 15)}
             ${this.lengthField("sockCuff", "Cuff", "The rib's depth", 3)}
           </div>
+        </section>
+        <section class="calc-results" data-el="results"></section>
+      </div>`;
+  }
+
+  /** The hat's form: who it is for, the gauge, the head, the stitch pattern, the decreases and the fit. */
+  private hatForm(): string {
+    const pattern = kept.values.hatStitch ?? "2x2";
+    const custom = !HAT_STITCHES.some((s) => s.key === pattern);
+    const dec = DECREASES.find((d) => d.key === kept.values.hatDec) ?? DECREASES[0];
+    const head = HAT_FIELDS[0];
+    return `
+      <div class="calc-grid">
+        <section class="calc-inputs">
+          <h2>Hat <span class="hint">a beanie, from the brim up, in the round</span></h2>
+          <label class="field" title="A person from People: their head measurement fills the field below">
+            <span>For</span>
+            <select data-k="person">
+              <option value="">Measurements typed in</option>
+              ${this.people.map((p) => `<option value="${esc(p.id)}" ${kept.values.person === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}
+            </select>
+          </label>
+          <p class="hint calc-person-note" data-el="person-note">${esc(this.personNote())}</p>
+          ${this.gaugeBlock("", "Gauge", true)}
+          <p class="hint">Measured in the hat's own stitch pattern, a rib gently stretched. Without rows the crown's depth is estimated.</p>
+          <h3>The head</h3>
+          <div class="calc-foot">
+            <div class="calc-foot-one" data-figure="head">${measureFigure("head", 104)}<div>${this.lengthField(head.key, head.label, head.hint)}<p class="hint">${esc(figureCaption("head"))}</p></div></div>
+          </div>
+          <div class="calc-person-save">
+            <button class="ghost" data-act="save-measurements" title="Save the head measurement to People, dated today, for the chosen person or a new one">Save to People…</button>
+            <span class="hint" data-el="people-saved"></span>
+          </div>
+          <h3>The hat</h3>
+          <div class="calc-fields">
+            <label class="field calc-field"><span>Stitch pattern</span>
+              <select data-k="hatStitch">
+                ${HAT_STITCHES.map((s) => `<option value="${s.key}" ${s.key === pattern ? "selected" : ""}>${esc(s.label)}</option>`).join("")}
+                <option value="custom" ${custom ? "selected" : ""}>Another rib…</option>
+              </select></label>
+            ${
+              custom
+                ? `<label class="field calc-field" title="Knit stitches in each repeat of the rib"><span>Knits</span>
+                    <input data-k="hatKnits" inputmode="numeric" value="${esc(kept.values.hatKnits ?? "2")}" /></label>
+                  <label class="field calc-field" title="Purl stitches in each repeat of the rib"><span>Purls</span>
+                    <input data-k="hatPurls" inputmode="numeric" value="${esc(kept.values.hatPurls ?? "2")}" /></label>`
+                : ""
+            }
+            <label class="field calc-field calc-field-wide" title="How a crown in sections is decreased"><span>Decreases</span>
+              <select data-k="hatDec">${DECREASES.map((d) => `<option value="${d.key}" ${d.key === dec.key ? "selected" : ""}>${esc(d.label)}</option>`).join("")}</select></label>
+            <label class="field calc-field" title="How much smaller the hat is than the head, so it stays on: 10% is usual, more for a loose rib"><span>Negative ease <em class="hint">%</em></span>
+              <input data-k="hatEase" inputmode="decimal" value="${esc(kept.values.hatEase ?? "10")}" /></label>
+            ${this.lengthField("hatHeight", "Height", "From the brim's edge to the top of the crown. Left empty, it comes from the head.")}
+          </div>
+          <p class="hint" data-el="dec-hint">${esc(dec.hint)}. Used by a crown in sections.</p>
         </section>
         <section class="calc-results" data-el="results"></section>
       </div>`;
@@ -675,6 +738,7 @@ export class CalculatorsView {
       if (calc === "raglan") out.innerHTML = this.raglanResult();
       if (calc === "yoke") out.innerHTML = this.yokeResult();
       if (calc === "socks") out.innerHTML = this.sockResult();
+      if (calc === "hat") out.innerHTML = this.hatResult();
       if (calc === "size") out.innerHTML = this.sizeResult();
       if (calc === "evenly") out.innerHTML = this.evenlyResult();
       if (calc === "regauge") out.innerHTML = this.regaugeResult();
@@ -975,6 +1039,103 @@ export class CalculatorsView {
       ${this.actions()}`;
   }
 
+  /** The hat's input, as typed; a field that is not a length or a number stops it. */
+  private hatInput(): HatInput {
+    const preset = HAT_STITCHES.find((x) => x.key === (kept.values.hatStitch ?? "2x2"));
+    const knits = preset ? preset.knits : this.num("hatKnits");
+    const purls = preset ? preset.purls : this.num("hatPurls");
+    // Another rib is a rib: stocking stitch is in the list already.
+    if (!preset) this.need(Number.isInteger(knits) && knits >= 1 && knits <= MAX_RIB && Number.isInteger(purls) && purls >= 1 && purls <= MAX_RIB, `The rib: 1 to ${MAX_RIB} knits and 1 to ${MAX_RIB} purls, whole stitches.`);
+    const head = this.num("head");
+    const height = this.num("hatHeight");
+    this.need(!Number.isNaN(head), "The head must be a length.");
+    this.need(!Number.isNaN(height), "The height must be a length, or left empty.");
+    const ease = this.num("hatEase");
+    this.need(!Number.isNaN(ease), "Negative ease is a percentage: 10 is usual.");
+    const g = this.gauge();
+    return {
+      gauge: { sts: g.sts, rows: Number.isNaN(g.rows) ? 0 : g.rows },
+      head,
+      ease,
+      height,
+      knits,
+      purls,
+      sts: Number(kept.values.hatSts) || 0,
+      crown: kept.values.hatCrown ?? "",
+      decrease: (DECREASES.find((d) => d.key === kept.values.hatDec)?.key ?? "k2tog") as DecreaseKey,
+    };
+  }
+
+  private hatResult(): string {
+    const input = this.hatInput();
+    const r = hat(input);
+    if ("error" in r) throw new Error(r.error);
+    const steps = hatSteps(r, input, this.len);
+    const g = input.gauge;
+    const rib = input.purls > 0;
+    const patternName = rib ? `${input.knits}x${input.purls} rib` : "Stocking stitch";
+    const dec = DECREASES.find((d) => d.key === input.decrease)!;
+    const crownName = `${r.crown.label.toLowerCase()}${r.crown.kind === "wedge" ? `, ${dec.label.toLowerCase()}` : ""}`;
+    const about = r.rowsGuessed ? "about " : "";
+    const person = this.people.find((p) => p.id === kept.values.person);
+    const title = `Hat${person ? ` for ${person.name}` : ""}, ${longDate(Date.now())}`;
+    const gaugeText = `${showGauge(g.sts, this.unit)} sts${r.rowsGuessed ? "" : ` × ${showGauge(g.rows, this.unit)} rows`} per ${gaugeSpan(this.unit)}`;
+    const intro = `${patternName}, the crown ${crownName}. Gauge ${gaugeText}. ${r.sts} stitches: ${this.len(r.around)} round, for a head of ${this.len(input.head)}.`;
+    this.plan = { title, text: [title, intro, "", ...steps.map((s, i) => `${i + 1}. ${s}`)].join("\n"), intro, steps };
+    const easeSaid = r.ease >= 0 ? `${Math.round(r.ease)}% smaller than the head` : `${Math.round(-r.ease)}% bigger than the head`;
+    return `
+      ${this.resultHead("The numbers")}
+      ${table([
+        ["Stitches", `${r.sts}`, `${this.len(r.around)} round, ${easeSaid}${r.sts !== r.fromHead ? `; chosen, the head gives ${r.fromHead}` : ""}`],
+        ...(rib ? [["Repeats", `${r.repeats}`, `of k${input.knits}, p${input.purls}`]] : []),
+        ["Height", this.len(r.height), r.heightFromHead ? "from the head" : "as typed"],
+        ["Before the crown", this.len(r.bodyCm), r.bodyRounds !== null ? `from the cast-on edge, about ${r.bodyRounds} rounds` : "from the cast-on edge"],
+        ["Crown", `${r.sts} → ${r.crown.end}`, `${r.crown.label}: ${r.crown.rounds} rounds, ${about}${this.len(r.crownCm)} deep`],
+      ])}
+      <h3>Crowns for ${r.sts} stitches</h3>
+      <div class="hat-crowns" data-el="crowns">${r.crowns.map((c) => this.crownCard(c, r, input)).join("")}</div>
+      ${this.hatCounts(r)}
+      ${this.yarnHtml(metresForArea(hatArea(r), { sts: g.sts, rows: r.rowsPerCm * 10 }), { sts: g.sts, rows: r.rowsPerCm * 10 })}
+      ${r.warnings.length ? `<ul class="calc-warnings">${r.warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}
+      <h3>Steps</h3>
+      <ol class="calc-steps">${steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>
+      ${this.actions()}`;
+  }
+
+  /** One crown to choose: drawn from above, how deep it is, and how it decreases. */
+  private crownCard(c: Crown, r: HatResult, input: HatInput): string {
+    const each = DECREASES.find((d) => d.key === input.decrease)?.each ?? 1;
+    const first = c.steps[0];
+    const how =
+      c.kind === "rib"
+        ? "the purls narrowed, then the knits: the rib runs to the top"
+        : c.kind === "wedge"
+          ? `${c.sections * each} fewer ${first ? everyRounds(first.every) : "each round"}, then more often`
+          : "k2tog all round, every other round: soft gathers";
+    const on = c.id === r.crown.id;
+    return `<button class="hat-crown${on ? " on" : ""}" data-act="hat-crown" data-crown="${esc(c.id)}" aria-pressed="${on}">
+      ${crownPicture(c, input)}
+      <b>${esc(c.label)}</b>
+      <span>${c.rounds} rounds, ${r.rowsGuessed ? "about " : ""}${esc(this.len(c.rounds / r.rowsPerCm))} deep</span>
+      <span>${esc(how)}</span>
+    </button>`;
+  }
+
+  /** A repeat or two either way, with the crowns in sections each has, to cast on instead. */
+  private hatCounts(r: HatResult): string {
+    const pct = (e: number) => (e >= 0 ? `${Math.round(e)}% smaller` : `${Math.round(-e)}% bigger`);
+    return `
+      <p class="hint">Other counts, and the crowns in sections each has:</p>
+      <div class="hat-counts" data-el="counts">
+        ${r.nearby
+          .map(
+            (n) => `<button class="ghost hat-count" data-act="hat-sts" data-sts="${n.sts}" title="Cast on ${n.sts} instead"><b>${n.sts}</b> ${esc(this.len(n.around))}, ${pct(n.ease)} · ${n.wedges.length ? `${n.wedges.join(", ")} sections` : "no sections"}</button>`,
+          )
+          .join("")}
+        ${r.sts !== r.fromHead ? `<button class="ghost hat-count" data-act="hat-sts" data-sts="">Back to ${r.fromHead}, from the head</button>` : ""}
+      </div>`;
+  }
+
   private sizeResult(): string {
     const g = this.gauge();
     const width = this.num("width");
@@ -1143,6 +1304,15 @@ export class CalculatorsView {
       kept.values.heldYarns = String(count - 1);
       this.show("held");
     }
+    if (act === "hat-crown") {
+      kept.values.hatCrown = closestEl(e.target, "button[data-act]")?.dataset.crown ?? "";
+      this.calculate();
+      this.main.querySelector<HTMLElement>(`[data-act="hat-crown"][data-crown="${kept.values.hatCrown}"]`)?.focus();
+    }
+    if (act === "hat-sts") {
+      kept.values.hatSts = closestEl(e.target, "button[data-act]")?.dataset.sts ?? "";
+      this.calculate();
+    }
     if (act === "open-yoke-chart" && kept.values.chart) {
       chartFrom = "yoke";
       this.root.dispatchEvent(new CustomEvent("open-chart", { bubbles: true, detail: kept.values.chart }));
@@ -1260,6 +1430,14 @@ export class CalculatorsView {
       if (!ways.includes(el.value as SockDirection)) kept.values.sockHeel = HEEL_OTHER_WAY[heel] ?? "";
       return this.show("socks");
     }
+    if (key === "hatStitch") {
+      kept.values.hatSts = "";
+      return this.show("hat");
+    }
+    if (key === "hatDec") {
+      const hint = this.main.querySelector<HTMLElement>('[data-el="dec-hint"]');
+      if (hint) hint.textContent = `${DECREASES.find((d) => d.key === el.value)?.hint ?? ""}. Used by a crown in sections.`;
+    }
     if (key === "sockHeel") {
       const hint = this.main.querySelector<HTMLElement>('[data-el="heel-hint"]');
       if (hint) hint.textContent = HEELS.find((h) => h.key === el.value)?.hint ?? "";
@@ -1317,7 +1495,7 @@ export class CalculatorsView {
   private async saveMeasurements(): Promise<void> {
     const typed = this.measurementsTyped();
     const keys = Object.keys(typed);
-    if (!keys.length) return say(kept.calc === "socks" ? "Type the foot first: its round, and its length." : "Type a measurement or two first: the chest, the neck…", "Save to People");
+    if (!keys.length) return say(kept.calc === "socks" ? "Type the foot first: its round, and its length." : kept.calc === "hat" ? "Type the head first: round the forehead, just above the ears." : "Type a measurement or two first: the chest, the neck…", "Save to People");
     let person = this.people.find((p) => p.id === kept.values.person);
     if (!person) {
       const NEW = "+new";
@@ -1370,7 +1548,7 @@ export class CalculatorsView {
 
   /** The fields a person's measurements fill, in the calculator shown. */
   private personFields(): { key: string; label: string; from?: string }[] {
-    return kept.calc === "socks" ? SOCK_FIELDS : RAGLAN_FIELDS;
+    return kept.calc === "socks" ? SOCK_FIELDS : kept.calc === "hat" ? HAT_FIELDS : RAGLAN_FIELDS;
   }
 
   /** Makes them the one the form is for, in the list, without filling anything over what is typed. */
@@ -1417,6 +1595,44 @@ function scheduleUp(r: RaglanResult): string {
 /** "every other round 28 times", or "every round 4 times, then every other round 20 times". */
 function schedule(r: RaglanResult): string {
   return [r.everyRound ? `every round ×${r.everyRound}` : "", r.everyOther ? `every other round ×${r.everyOther}` : ""].filter(Boolean).join(", then ");
+}
+
+/**
+ * A crown drawn from above: the rib's knit columns running in to the top; a
+ * crown in sections with its decrease lines -- swirled for a single decrease
+ * (right for k2tog, left for ssk), doubled for paired ones, bold for a
+ * centred one; or gathers drawn in round a small hole.
+ */
+function crownPicture(c: Crown, input: Pick<HatInput, "knits" | "purls" | "decrease">): string {
+  const R = 44;
+  const at = (r: number, a: number) => `${(r * Math.sin(a)).toFixed(1)} ${(-r * Math.cos(a)).toFixed(1)}`;
+  const parts: string[] = [`<circle class="crown-disc" r="${R}" />`];
+  const turn = Math.PI * 2;
+  if (c.kind === "rib") {
+    const share = input.knits / (input.knits + input.purls);
+    for (let i = 0; i < c.sections; i++) {
+      const a0 = (turn * i) / c.sections;
+      const a1 = a0 + (turn / c.sections) * share;
+      parts.push(`<path class="crown-knit" d="M0 0 L${at(R, a0)} A${R} ${R} 0 0 1 ${at(R, a1)} Z" />`);
+    }
+  } else if (c.kind === "wedge") {
+    for (let i = 0; i < c.sections; i++) {
+      const a = (turn * i) / c.sections;
+      if (input.decrease === "paired") {
+        parts.push(`<path class="crown-line" d="M${at(R, a - 0.06)} L0 0 M${at(R, a + 0.06)} L0 0" />`);
+      } else if (input.decrease === "cdd") {
+        parts.push(`<path class="crown-line crown-bold" d="M${at(R, a)} L0 0" />`);
+      } else {
+        const lean = input.decrease === "ssk" ? -0.7 : 0.7;
+        parts.push(`<path class="crown-line" d="M${at(R, a)} Q${at(R * 0.5, a + lean)} 0 0" />`);
+      }
+    }
+  } else {
+    const folds = 24;
+    for (let i = 0; i < folds; i++) parts.push(`<path class="crown-line crown-thin" d="M${at(7, (turn * i) / folds)} L${at(26, (turn * i) / folds)}" />`);
+    parts.push(`<circle class="crown-hole" r="7" />`);
+  }
+  return `<svg class="crown-picture" viewBox="-50 -50 100 100" width="84" height="84" aria-hidden="true">${parts.join("")}</svg>`;
 }
 
 function table(rows: (string | number)[][], head?: string[]): string {

@@ -177,6 +177,7 @@ export const BOARD_CALCULATORS: { key: string; label: string }[] = [
   { key: "raglan", label: "Raglan sweater or cardigan" },
   { key: "yoke", label: "Round yoke" },
   { key: "socks", label: "Socks" },
+  { key: "hat", label: "Hat" },
   { key: "size", label: "Stitches for a size" },
   { key: "evenly", label: "Increase or decrease evenly" },
   { key: "regauge", label: "Re-gauge a pattern" },
