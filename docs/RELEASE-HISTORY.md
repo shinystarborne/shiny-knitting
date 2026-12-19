@@ -4,6 +4,8 @@
 
 The betas after [1.1.0](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.1.0), newest first.
 
+- **[v1.2.0-beta.9](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.2.0-beta.9)** —
+  the row counter in picture in picture: a small window on top of every program, and a key that counts from any of them.
 - **[v1.2.0-beta.8](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.2.0-beta.8)** —
   a project's needles searched, and narrowed by kind, system, connector size and cable length.
 - **[v1.2.0-beta.7](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.2.0-beta.7)** —
