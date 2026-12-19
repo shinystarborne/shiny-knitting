@@ -321,26 +321,48 @@ export async function verifyCalculators() {
     check(results, "a pattern's counts at your gauge, and what they make as written", rows[0]?.startsWith("100 sts | 110 sts | 50 cm; as written 45.5 cm") && rows[1]?.startsWith("120 sts | 132 sts"), rows.join(" / "));
 
     pick("held");
-    type("strands", "1066, 1500");
-    check(results, "Yarns held together: 1066 and 1500 make 623 m/100 g, a weight named", /623 m\/100 g/.test(results_()) && /Lace|Fingering|Sport|DK|Worsted|Aran|Bulky|Chunky/.test(results_()), results_());
+    check(results, "Yarns held together: a yarn, then a second, not one field of figures", !!field("held0") && !!field("held1") && !field("strands") && !(field("heldSame") as HTMLInputElement).checked);
+    type("held0", "1066");
+    check(results, "…one yarn alone asks for the second", /second yarn's metres per 100 g needed/.test(results_()), results_());
+    type("held1", "1500");
+    check(results, "…1066 and 1500 make 623 m/100 g, a weight named", /623 m\/100 g/.test(results_()) && /Lace|Fingering|Sport|DK|Worsted|Aran|Bulky|Chunky/.test(results_()), results_());
     type("heldNeed", "500");
     const heldRows = [...view()!.querySelectorAll(".calc-table tbody tr")].map((tr) => tr.textContent ?? "");
-    check(results, "…each strand's share of 100 g, and the grams of it for 500 m", heldRows.length === 2 && /58\.5 g/.test(heldRows[0]) && /500 m: 47 g/.test(heldRows[0]) && /500 m: 34 g/.test(heldRows[1]), heldRows.join(" / "));
+    check(results, "…each yarn's share of 100 g, and the grams of it for 500 m", heldRows.length === 2 && /58\.5 g/.test(heldRows[0]) && /500 m: 47 g/.test(heldRows[0]) && /500 m: 34 g/.test(heldRows[1]), heldRows.join(" / "));
     type("heldMatch", "600");
     check(results, "…against 600 m/100 g, close enough", /close enough, within 10%/.test(results_()), results_());
     type("heldMatch", "400");
     check(results, "…against 400, more than 10% apart", /more than 10% apart/.test(results_()), results_());
-    const fromStash = field("fromStash") as unknown as HTMLSelectElement | null;
-    const option = fromStash ? [...fromStash.options].find((o) => o.value) : null;
-    if (fromStash && option) {
-      // The figure the option ends with: "…, 230 m/100 g".
+    (view()!.querySelector('[data-act="held-add"]') as HTMLElement).click();
+    type("held2", "350");
+    check(results, "…+ Another yarn adds a third: 1066, 1500 and 350 make 224", /224 m\/100 g/.test(results_()) && view()!.querySelectorAll(".calc-table tbody tr").length === 3, results_());
+    (view()!.querySelector('[data-act="held-remove"][data-row="2"]') as HTMLElement).click();
+    check(results, "…and × takes it off again", !field("held2") && /623 m\/100 g/.test(results_()), results_());
+    const heldStash = field("heldStash1") as unknown as HTMLSelectElement | null;
+    const option = heldStash ? [...heldStash.options].find((o) => o.value) : null;
+    if (heldStash && option) {
+      // The figure the option ends with: "…: 230 m/100 g".
       const label = (option.textContent ?? "").split(" m/100 g")[0];
       const m = label.slice(label.lastIndexOf(" ") + 1);
-      type("fromStash", option.value);
-      check(results, "…a yarn from the stash adds its metres per 100 g as a strand", field("strands")!.value === `1066, 1500, ${m}` && fromStash.value === "", field("strands")!.value);
+      type("heldStash1", option.value);
+      check(results, "…a yarn from the stash fills in the second yarn's metres per 100 g", field("held1")!.value === m && field("heldStash1")!.value === option.value, field("held1")!.value);
+      type("held1", "1500");
+      check(results, "…and typing other metres over it is no longer the stash yarn's", field("heldStash1")!.value === "", field("heldStash1")!.value);
     } else {
-      check(results, "…the stash's yarns are offered as strands", false, "no yarn with metres and grams per ball");
+      check(results, "…the stash's yarns are offered for each yarn", false, "no yarn with metres and grams per ball");
     }
+    const same = field("heldSame") as HTMLInputElement;
+    same.checked = true;
+    same.dispatchEvent(new Event("change", { bubbles: true }));
+    check(results, "…the same yarn held more than once: a strand count in place of the second yarn", !field("held1") && field("heldTimes")?.value === "2");
+    type("held0", "800");
+    type("heldTimes", "3");
+    type("heldMatch", "");
+    check(results, "…800 m/100 g three times makes 267, and 500 m of it takes 1500 m, 188 g", /267 m\/100 g/.test(results_()) && /For 500 m held together: 1500 m of the yarn, 188 g/.test(results_()), results_());
+    const different = field("heldSame") as HTMLInputElement;
+    different.checked = false;
+    different.dispatchEvent(new Event("change", { bubbles: true }));
+    check(results, "…and unticked, the second yarn is back as it was", field("held1")?.value === "1500");
   } catch (err) {
     check(results, "the suite ran to completion", false, String((err as Error)?.message ?? err));
   } finally {

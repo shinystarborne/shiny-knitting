@@ -388,11 +388,13 @@ typed in.
   `*K13, M1* 4 times, *K12, M1* 4 times` — with a minus for decreasing.
 - **Re-gauge a pattern**: its counts at your gauge for the same size, and what
   they would measure knitted as written.
-- **Yarns held together**: each strand's metres per 100 g, typed or picked
-  from the stash, and what they make as one yarn (1066 and 1500 m/100 g come
-  to 623) with its weight; how much of every 100 g each strand is, how many
-  grams of each for the metres you need, and whether it is within 10% of the
-  yarn it is to match.
+- **Yarns held together**: a yarn's metres per 100 g, typed or picked from the
+  stash. Tick **The same yarn, held more than once** and give the number of
+  strands (800 m/100 g held three times makes 267), or give a second yarn,
+  and **+ Another yarn** for more (1066 and 1500 m/100 g come to 623). It
+  says the weight they make, how much of every 100 g each yarn is, how many
+  metres and grams of each the length you need takes, and whether it is
+  within 10% of the yarn it is to match.
 - **Colourwork charts**: a standard chart, or a round yoke's repeat with its
   shaping, drawn square by square (Draw, Fill, Line, Box, Pick, Mirror), seen
   knitted up, written out row by row, and printed at the real size. **Select**

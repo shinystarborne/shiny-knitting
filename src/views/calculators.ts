@@ -14,7 +14,6 @@ import { familyByGauge, inYarn, metresForArea, socksArea, stashFor, sweaterArea 
 import { figureCaption, measureFigure } from "./measure-figures";
 import { HEELS, sock, sockSteps, TOES, type HeelKey, type SockDirection, type SockInput, type ToeKey } from "./socks";
 import { stepList } from "./steps";
-import { isSpace, trimEndWhere } from "../text-scan";
 
 type Calc = "raglan" | "yoke" | "socks" | "size" | "evenly" | "regauge" | "held" | "charts" | "crochet";
 
@@ -81,6 +80,15 @@ const EASE_FIELDS: { key: keyof RaglanInput; label: string; hint: string; start:
   { key: "cuffRib", label: "Cuff", hint: "Rib depth", start: 5 },
   { key: "backNeck", label: "Back neck raised by", hint: "Short rows across the back, so the neck sits higher behind than in front: 0 for none, about 2 is usual", start: 0 },
 ];
+
+/** The most different yarns the held-together form takes. */
+const HELD_MAX_YARNS = 6;
+
+/** A stash yarn's name, its brand first. */
+const yarnLabel = (y: Yarn): string => [y.brand, y.name].filter(Boolean).join(" ");
+
+/** A stash yarn's metres per 100 g, from its ball band. */
+const metresPer100 = (y: Yarn): number => Math.round((y.metresPerBall * 100) / y.gramsPerBall);
 
 /**
  * What was typed, kept while the app is open, so going to another tab and
@@ -497,29 +505,36 @@ export class CalculatorsView {
       </div>`;
   }
 
+  /** How many yarns the held-together form shows when they are not one yarn held more than once: two at least. */
+  private heldYarnCount(): number {
+    return Math.max(2, Math.min(HELD_MAX_YARNS, Number(kept.values.heldYarns) || 2));
+  }
+
   private heldForm(): string {
+    const same = kept.values.heldSame === "1";
+    const count = same ? 1 : this.heldYarnCount();
+    const names = ["Yarn", "Second yarn", "Third yarn", "Fourth yarn", "Fifth yarn", "Sixth yarn"];
     return `
       <div class="calc-grid">
         <section class="calc-inputs">
           <h2>Yarns held together</h2>
-          <p class="hint">Two or more strands knitted as one: the combined thickness, in metres per 100 g.</p>
-          <label class="field">
-            <span>Each strand, in metres per 100 g</span>
-            <input data-k="strands" value="${esc(kept.values.strands ?? "")}" placeholder="e.g. 350, 1066, 1500" />
-          </label>
+          <p class="hint">Strands knitted as one yarn, and the thickness they make, in metres per 100 g.</p>
+          ${this.heldYarnRow(0, names[0])}
+          <label class="calc-check"><input type="checkbox" data-k="heldSame" ${same ? "checked" : ""} />
+            <span>The same yarn, held more than once</span></label>
           ${
-            this.yarns.length
-              ? `<label class="field"><span>Add a strand from the stash</span>
-            <select data-k="fromStash">
-              <option value="">Pick a yarn…</option>
-              ${this.yarns.map((y) => `<option value="${esc(y.id)}">${esc(`${[y.brand, y.name].filter(Boolean).join(" ")}: ${Math.round((y.metresPerBall * 100) / y.gramsPerBall)} m/100 g`)}</option>`).join("")}
-            </select></label>`
-              : ""
+            same
+              ? `<div class="calc-fields">
+            <label class="field calc-field" title="How many strands of the yarn are knitted as one"><span>Strands</span>
+              <input data-k="heldTimes" inputmode="numeric" value="${esc(kept.values.heldTimes ?? "2")}" /></label>
+          </div>`
+              : `${Array.from({ length: count - 1 }, (_, i) => this.heldYarnRow(i + 1, names[i + 1])).join("")}
+          ${count < HELD_MAX_YARNS ? `<div><button class="ghost" data-act="held-add">+ Another yarn</button></div>` : ""}`
           }
           <div class="calc-fields">
             <label class="field calc-field" title="Length of the held-together yarn needed, if known; each strand is needed in the same length"><span>Metres needed <em class="hint">optional</em></span>
               <input data-k="heldNeed" inputmode="decimal" value="${esc(kept.values.heldNeed ?? "")}" placeholder="e.g. 800" /></label>
-            <label class="field calc-field" title="The yarn it is to match, as for the rest of the project: within 10% is close enough"><span>Compare with <em class="hint">m/100 g, optional</em></span>
+            <label class="field calc-field" title="The yarn it is to match, as for the rest of the project: within 10% is close enough"><span>Yarn to match <em class="hint">m/100 g, optional</em></span>
               <input data-k="heldMatch" inputmode="decimal" value="${esc(kept.values.heldMatch ?? "")}" placeholder="e.g. 200" /></label>
           </div>
         </section>
@@ -527,42 +542,94 @@ export class CalculatorsView {
       </div>`;
   }
 
+  /** One yarn of the held-together form: its metres per 100 g, typed or taken from a stash yarn; past the second, removable. */
+  private heldYarnRow(i: number, name: string): string {
+    const picked = kept.values[`heldStash${i}`] ?? "";
+    return `
+      <div class="calc-held-yarn">
+        <label class="field calc-field"><span>${esc(name)} <em class="hint">m/100 g</em></span>
+          <input data-k="held${i}" inputmode="decimal" value="${esc(kept.values[`held${i}`] ?? "")}" placeholder="e.g. 400" /></label>
+        ${
+          this.yarns.length
+            ? `<label class="field"><span>From the stash <em class="hint">optional</em></span>
+          <select data-k="heldStash${i}">
+            <option value="">Typed in</option>
+            ${this.yarns.map((y) => `<option value="${esc(y.id)}" ${y.id === picked ? "selected" : ""}>${esc(`${yarnLabel(y)}: ${metresPer100(y)} m/100 g`)}</option>`).join("")}
+          </select></label>`
+            : ""
+        }
+        ${i >= 2 ? `<button class="ghost calc-held-remove" data-act="held-remove" data-row="${i}" title="Remove this yarn" aria-label="Remove this yarn">×</button>` : ""}
+      </div>`;
+  }
+
+  /** A held-together yarn's name: the stash yarn picked for it, else its metres per 100 g. */
+  private heldName(i: number, m: number): string {
+    const yarn = this.yarns.find((y) => y.id === kept.values[`heldStash${i}`]);
+    return yarn ? `${yarnLabel(yarn)}, ${m} m/100 g` : `${m} m/100 g`;
+  }
+
   private heldResult(): string {
-    const strands = (kept.values.strands ?? "")
-      .split(/[,;\s]+/)
-      .map((t) => Number(t.replace(",", ".")))
-      .filter((n) => n > 0);
-    this.need(strands.length > 0, "Metres per 100 g of each strand needed, e.g. 1066, 1500.");
+    const same = kept.values.heldSame === "1";
+    const first = this.num("held0");
+    this.need(first > 0, same ? "The yarn's metres per 100 g needed, e.g. 800." : "The first yarn's metres per 100 g needed, e.g. 800.");
+    if (same) return this.heldSameResult(first);
+    const picked = Array.from({ length: this.heldYarnCount() }, (_, i) => ({ i, m: this.num(`held${i}`) })).filter((y) => y.m > 0);
+    this.need(picked.length > 1, "The second yarn's metres per 100 g needed: typed in, or picked from the stash.");
+    const strands = picked.map((y) => y.m);
     const held = heldTogether(strands)!;
     const m = Math.round(held.metres);
     const weight = familyByMetres(held.metres);
     const need = this.num("heldNeed");
-    const match = this.num("heldMatch");
-    const rows = strands.map((s, i) => [
-      `${s} m/100 g`,
-      `${held.grams[i].toFixed(1)} g`,
-      need > 0 ? `${need} m: ${Math.ceil((need * 100) / s)} g` : "",
+    const rows = picked.map((y, k) => [
+      this.heldName(y.i, y.m),
+      `${held.grams[k].toFixed(1)} g`,
+      need > 0 ? `${need} m: ${Math.ceil((need * 100) / y.m)} g` : "",
     ]);
-    const diff = match > 0 ? ((held.metres - match) / match) * 100 : null;
-    const compare =
-      diff === null
-        ? ""
-        : `<p class="${Math.abs(diff) <= 10 ? "hint" : "calc-warnings-p"}">${esc(
-            `Against ${match} m/100 g it is ${Math.abs(diff) < 0.5 ? "the same" : `${Math.abs(Math.round(diff))}% ${diff > 0 ? "thinner" : "thicker"}`}: ${
-              Math.abs(diff) <= 10 ? "close enough, within 10%." : "more than 10% apart, so it knits up differently. Add, remove or change a strand."
-            }`,
-          )}</p>`;
-    const text = `${strands.length} strands held together (${strands.map((s) => `${s}`).join(", ")} m/100 g) make ${m} m/100 g: ${weight.label}.`;
+    const text = `${strands.length} yarns held together (${strands.join(", ")} m/100 g) make ${m} m/100 g: ${weight.label}.`;
     this.plan = {
       title: "Yarns held together",
-      text: [text, ...strands.map((s, i) => `${s} m/100 g: ${held.grams[i].toFixed(1)} g in every 100 g${need > 0 ? `; for ${need} m, ${Math.ceil((need * 100) / s)} g` : ""}`)].join("\n"),
+      text: [text, ...picked.map((y, k) => `${this.heldName(y.i, y.m)}: ${held.grams[k].toFixed(1)} g in every 100 g${need > 0 ? `; for ${need} m, ${Math.ceil((need * 100) / y.m)} g` : ""}`)].join("\n"),
     };
     return `${this.resultHead("Held together")}
       <p class="calc-big"><b>${m} m/100 g</b> <span class="hint">${esc(`${weight.label} (${weight.aka}), on ${weight.needles} needles`)}</span></p>
-      ${strands.length > 1 ? table(rows.map((r) => (need > 0 ? r : r.slice(0, 2))), need > 0 ? ["Strand", "In 100 g", "For the length needed"] : ["Strand", "In 100 g"]) : `<p class="hint">Add a second strand to hold together.</p>`}
-      ${compare}
+      ${table(rows.map((r) => (need > 0 ? r : r.slice(0, 2))), need > 0 ? ["Yarn", "In 100 g", "For the length needed"] : ["Yarn", "In 100 g"])}
+      ${this.heldCompare(held.metres)}
       <p class="hint">A metre of held-together yarn weighs the sum of a metre of each strand. A swatch is recommended: held strands knit up a little thicker than a single yarn of the same weight.</p>
       ${this.actions()}`;
+  }
+
+  /** One yarn held more than once: a strand count's share of its metres, and how much of it a length takes. */
+  private heldSameResult(yarn: number): string {
+    const times = this.num("heldTimes");
+    this.need(Number.isInteger(times) && times >= 2, "Strands needed: 2 or more.");
+    const metres = heldTogether(Array<number>(times).fill(yarn))!.metres;
+    const m = Math.round(metres);
+    const weight = familyByMetres(metres);
+    const need = this.num("heldNeed");
+    const name = this.heldName(0, yarn);
+    const lines = [
+      `${times} strands of ${name} held together make ${m} m/100 g: ${weight.label}.`,
+      need > 0 ? `For ${need} m held together: ${need * times} m of the yarn, ${Math.ceil((need * times * 100) / yarn)} g.` : "",
+    ].filter(Boolean);
+    this.plan = { title: "Yarns held together", text: lines.join("\n") };
+    return `${this.resultHead("Held together")}
+      <p class="calc-big"><b>${m} m/100 g</b> <span class="hint">${esc(`${weight.label} (${weight.aka}), on ${weight.needles} needles`)}</span></p>
+      <p>${esc(`${times} strands of ${name}.`)}${need > 0 ? `<br />${esc(lines[1])}` : ""}</p>
+      ${this.heldCompare(metres)}
+      <p class="hint">A swatch is recommended: held strands knit up a little thicker than a single yarn of the same weight.</p>
+      ${this.actions()}`;
+  }
+
+  /** Against the yarn to match, if one is given: within 10% is close enough. */
+  private heldCompare(metres: number): string {
+    const match = this.num("heldMatch");
+    const diff = match > 0 ? ((metres - match) / match) * 100 : null;
+    if (diff === null) return "";
+    const close = Math.abs(diff) <= 10;
+    const how = Math.abs(diff) < 0.5 ? "the same" : `${Math.abs(Math.round(diff))}% ${diff > 0 ? "thinner" : "thicker"}`;
+    return `<p class="${close ? "hint" : "calc-warnings-p"}">${esc(
+      `Against ${match} m/100 g it is ${how}: ${close ? "close enough, within 10%." : "more than 10% apart, so it knits up differently. Change a yarn or the number of strands."}`,
+    )}</p>`;
   }
 
   private regaugeForm(): string {
@@ -1058,6 +1125,24 @@ export class CalculatorsView {
     if (act === "fit-chart") await this.fitChart();
     if (act === "save-measurements") await this.saveMeasurements();
     if (act === "new-yoke-chart") await this.newYokeChart();
+    if (act === "held-add") {
+      kept.values.heldYarns = String(Math.min(HELD_MAX_YARNS, this.heldYarnCount() + 1));
+      this.show("held");
+      this.main.querySelector<HTMLInputElement>(`[data-k="held${this.heldYarnCount() - 1}"]`)?.focus();
+    }
+    if (act === "held-remove") {
+      // The yarns after it move up into its place.
+      const row = Number(closestEl(e.target, "button[data-act]")?.dataset.row);
+      const count = this.heldYarnCount();
+      for (let i = row; i < count - 1; i++) {
+        kept.values[`held${i}`] = kept.values[`held${i + 1}`] ?? "";
+        kept.values[`heldStash${i}`] = kept.values[`heldStash${i + 1}`] ?? "";
+      }
+      delete kept.values[`held${count - 1}`];
+      delete kept.values[`heldStash${count - 1}`];
+      kept.values.heldYarns = String(count - 1);
+      this.show("held");
+    }
     if (act === "open-yoke-chart" && kept.values.chart) {
       chartFrom = "yoke";
       this.root.dispatchEvent(new CustomEvent("open-chart", { bubbles: true, detail: kept.values.chart }));
@@ -1095,8 +1180,18 @@ export class CalculatorsView {
   private onInput(e: Event): void {
     const el = e.target as HTMLInputElement;
     const key = el.dataset.k;
-    if (!key || key === "saveTo") return;
+    if (!key || key === "saveTo" || el.type === "checkbox") return;
     kept.values[key] = el.value;
+    // Typing a held yarn's metres is no longer the stash yarn's.
+    const heldRow = /^held(\d+)$/.exec(key);
+    if (heldRow) {
+      const pick = this.main.querySelector<HTMLSelectElement>(`[data-k="heldStash${heldRow[1]}"]`);
+      const yarn = this.yarns.find((y) => y.id === pick?.value);
+      if (pick && yarn && String(metresPer100(yarn)) !== el.value.trim()) {
+        pick.value = "";
+        kept.values[`heldStash${heldRow[1]}`] = "";
+      }
+    }
     // Typing a gauge is no longer the swatch's.
     if (key === "sts" || key === "rows") {
       const pick = this.main.querySelector<HTMLSelectElement>('[data-k="swatch"]');
@@ -1119,6 +1214,11 @@ export class CalculatorsView {
     const el = e.target as HTMLSelectElement;
     const key = el.dataset.k;
     if (!key || key === "saveTo") return;
+    // One yarn held more than once, or different yarns: the form changes with it.
+    if (key === "heldSame") {
+      kept.values.heldSame = (el as unknown as HTMLInputElement).checked ? "1" : "";
+      return this.show("held");
+    }
     kept.values[key] = el.value;
     if (key === "swatch") {
       const swatch = this.swatches.find((s) => s.id === el.value);
@@ -1142,16 +1242,11 @@ export class CalculatorsView {
       if (fit) this.setField("bodyEase", fit.ease ? showLength(fit.ease, this.unit) : "0");
     }
     if (key === "round" || key === "countsAre") kept.values[key] = el.value;
-    // A yarn from the stash: its metres per 100 g put after the strands there are.
-    if (key === "fromStash") {
-      delete kept.values.fromStash;
+    // A yarn from the stash fills in its metres per 100 g.
+    const stashRow = /^heldStash(\d+)$/.exec(key);
+    if (stashRow) {
       const yarn = this.yarns.find((y) => y.id === el.value);
-      el.value = "";
-      if (yarn) {
-        const now = (kept.values.strands ?? "").trim();
-        const m = Math.round((yarn.metresPerBall * 100) / yarn.gramsPerBall);
-        this.setField("strands", now ? `${trimEndWhere(now, (c) => c === "," || c === ";" || isSpace(c))}, ${m}` : `${m}`);
-      }
+      if (yarn) this.setField(`held${stashRow[1]}`, String(metresPer100(yarn)));
     }
     // A chart sets the counts in place of a repeat typed in.
     if (key === "chart") {

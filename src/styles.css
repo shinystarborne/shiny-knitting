@@ -3723,6 +3723,11 @@ button.tag.shop-tag.on { background: var(--accent-soft); border-color: var(--acc
 .calc-actions select { width: auto; max-width: 240px; }
 /* A round yoke's chart: picked under the yoke's choices, and in the results the yoke from above. */
 .calc-field[hidden] { display: none; }
+/* Yarns held together: each yarn's metres per 100 g beside a stash yarn to take them from. */
+.calc-held-yarn { display: grid; grid-template-columns: 130px minmax(0, 1fr) auto; gap: 8px 10px; align-items: end; }
+.calc-held-yarn select { min-width: 0; }
+.calc-held-remove { padding: 6px 10px; }
+.calc-check { display: flex; gap: 8px; align-items: center; font-size: 13px; cursor: pointer; }
 /* Whose measurements fill the form, and keeping them in People. */
 .calc-person-note { margin: -4px 0 0; }
 .calc-person-save { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
