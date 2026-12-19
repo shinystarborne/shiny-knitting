@@ -74,6 +74,16 @@ const store = {
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
+/** The picture-in-picture counter as the backend reports it. */
+function pipStatus() {
+  return {
+    keys: clone(store.pipKeys ?? { up: "NumpadAdd", down: "NumpadSubtract" }),
+    open: !!store.pip?.open,
+    listening: !!store.pip?.listening,
+    taken: store.pip?.open ? [...(window.__pipTaken ?? [])] : [],
+  };
+}
+
 /** update_project's changes, which syncLinks can refuse part way; see update_project. */
 function changeProject(pr, id, input) {
   pr.name = projectName(input);
@@ -1575,6 +1585,28 @@ const handlers = {
     }
     store.countKeys = { up: keys.up, down: keys.down };
     return clone(store.countKeys);
+  },
+  // The picture-in-picture counter: no window here, only what was asked for.
+  // `window.__pipTaken` (["up"]…) plays another program holding a key.
+  open_counter_pip: ({ patternId, projectId, bounds }) => {
+    if (!store.patterns.some((p) => p.id === patternId)) throw new Error("That pattern is not in the library.");
+    store.pip = { open: true, listening: !(window.__pipTaken ?? []).length, patternId, projectId: projectId ?? null, bounds: bounds ?? null };
+    return pipStatus();
+  },
+  close_counter_pip: () => {
+    store.pip = { ...(store.pip ?? {}), open: false, listening: false };
+  },
+  pip_status: () => pipStatus(),
+  set_pip_listening: ({ on }) => {
+    store.pip = { ...(store.pip ?? {}), listening: !!on && !!store.pip?.open && !(window.__pipTaken ?? []).length };
+    return pipStatus();
+  },
+  save_pip_keys: ({ keys }) => {
+    if (!keys.up || keys.up === keys.down || ["Tab", "Escape"].includes(keys.up) || ["Tab", "Escape"].includes(keys.down)) {
+      throw new Error("Count up and count down need two different keys.");
+    }
+    store.pipKeys = { up: keys.up, down: keys.down ?? "" };
+    return pipStatus();
   },
   // How the sidebar spells the needle sizes: an app_settings-backed pair, as
   // get_count_keys/save_count_keys above, defaulting to both systems.

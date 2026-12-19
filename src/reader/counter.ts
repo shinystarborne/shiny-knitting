@@ -1,9 +1,11 @@
-import { api, type Counter, type CountKeys, type CountOutcome, type Progress } from "../api";
+import { api, type Counter, type CountKeys, type CountOutcome, type PipKeys, type Progress } from "../api";
+import { announce, isAbout, newSender, onCountNews } from "../counter-sync";
+import { rememberedBounds } from "../pip";
 import { rowsCounted } from "../auto-timer";
-import { askForm, say } from "../dialogs";
+import { askForm, askYesNo, say } from "../dialogs";
 import { closestEl } from "../dom";
 import { CLICK_SOUNDS, clickSound, isClickMuted, playClick, setClickMuted, setClickSound, type ClickSound } from "./click";
-import { captureKey, isPlainPress, keyLabel } from "./keys";
+import { captureKey, isPlainPress, isTypingKey, keyLabel } from "./keys";
 import { lastCounted, noteCounted, sinceLabel } from "./last-count";
 
 /**
@@ -33,6 +35,10 @@ export class RowCounter {
   private progress: Progress | null = null;
   /** The count up / count down keys, shared by every pattern. */
   private keys: CountKeys = { up: "KeyJ", down: "KeyK" };
+  /** The picture-in-picture counter's keys, taken from other programs while it listens. */
+  private pipKeys: PipKeys = { up: "NumpadAdd", down: "NumpadSubtract" };
+  /** This counter, as the sender of its news to the picture-in-picture one. */
+  private me = newSender();
 
   // Element references, kept to avoid re-querying on every render.
   private totalValue!: HTMLElement;
@@ -53,6 +59,21 @@ export class RowCounter {
     this.patternId = patternId;
     this.projectId = projectId;
     this.build();
+    // Counted in picture in picture: shown here, and the line beside steps with it.
+    const stop = onCountNews(this.me, (news) => {
+      if (!this.root.isConnected) return stop();
+      if (!isAbout(news, this.patternId, this.projectId)) return;
+      void this.refresh()
+        .then(() => {
+          if (news.from === "pip" && news.rows) this.onRowsCounted?.(news.rows);
+        })
+        .catch(() => {});
+    });
+  }
+
+  /** Tells the picture-in-picture counter of a change here. */
+  private tell(rows = 0): void {
+    announce({ patternId: this.patternId, projectId: this.projectId ?? "", rows, from: "page", sender: this.me });
   }
 
   private build(): void {
@@ -62,6 +83,7 @@ export class RowCounter {
     this.root.innerHTML = `
       <div class="counter-head">
         <h3>Row counter</h3>
+        <button class="ghost counter-pip-open" data-act="pip" title="Picture in picture: the counter in a small window on top of other programs, with a key that counts while they are in front" aria-label="Picture in picture">⧉</button>
         <button class="ghost counter-sound counter-setting" data-act="sound" title="Counting sound">♪</button>
         <button class="ghost counter-gear" data-act="settings" title="Settings: sound, keys, ±10, Reset, and counters" aria-label="Counter settings" aria-pressed="false">⚙</button>
       </div>
@@ -115,6 +137,20 @@ export class RowCounter {
             highlight line. Shift counts without moving the line; Alt moves it
             without counting. A counter can have its own key (its <em>Key</em>
             button): the key works like its + button, and Shift with it like −.
+          </p>
+          <label>Picture in picture <span class="hint">(⧉)</span></label>
+          <div class="key-row">
+            <span>Count up</span>
+            <button class="key-chip" data-act="pip-key-up" title="Choose the key that counts a row while the picture-in-picture counter is open"></button>
+          </div>
+          <div class="key-row">
+            <span>Count down</span>
+            <button class="key-chip" data-act="pip-key-down" title="Choose the key that counts a row back while the picture-in-picture counter is open"></button>
+          </div>
+          <p class="hint">
+            While the small window listens, these keys count here from any program and reach
+            no other: a clicker's key, a numpad key or an F-key suits them. ⏸ in the window
+            gives them back.
           </p>
         </div>
       </div>
@@ -187,6 +223,7 @@ export class RowCounter {
       case "total-reset":
         await api.setTotalRows(this.patternId, this.projectId, 0);
         await this.refresh();
+        this.tell();
         break;
 
       // A counter's own buttons. These move that counter alone, which is how
@@ -205,6 +242,7 @@ export class RowCounter {
         if (id) {
           await api.resetCounter(id);
           await this.refresh();
+          this.tell();
         }
         break;
       case "c-edit":
@@ -214,6 +252,7 @@ export class RowCounter {
         if (id) {
           await api.deleteCounter(id);
           await this.refresh();
+          this.tell();
         }
         break;
       case "add-counter":
@@ -227,6 +266,19 @@ export class RowCounter {
         break;
       case "c-key":
         if (id) await this.chooseCounterKey(id);
+        break;
+      case "pip-key-up":
+        await this.choosePipKey("up");
+        break;
+      case "pip-key-down":
+        await this.choosePipKey("down");
+        break;
+      case "pip":
+        try {
+          await api.openCounterPip(this.patternId, this.projectId, rememberedBounds());
+        } catch (e) {
+          await say(e instanceof Error ? e.message : String(e), "Picture in picture");
+        }
         break;
 
       case "sound":
@@ -257,6 +309,7 @@ export class RowCounter {
     playClick(delta < 0);
     noteCounted(this.patternId, this.projectId);
     this.apply(outcome);
+    this.tell(delta);
     // The timer hears it: a project's card may keep the timer by the counter.
     if (this.projectId) rowsCounted(this.projectId, delta);
     if (moveLine) this.onRowsCounted?.(delta);
@@ -267,6 +320,7 @@ export class RowCounter {
     playClick(delta < 0);
     noteCounted(this.patternId, this.projectId);
     this.apply(outcome);
+    this.tell();
     if (this.projectId) rowsCounted(this.projectId, delta);
   }
 
@@ -275,6 +329,7 @@ export class RowCounter {
     if (!current) return;
     const outcome = await api.setCounterEnabled(this.patternId, this.projectId, id, !current.enabled);
     this.apply(outcome);
+    this.tell();
   }
 
   /**
@@ -321,6 +376,7 @@ export class RowCounter {
       excludedFromTotal: false,
     });
     await this.refresh();
+    this.tell();
     // Nudge the new row into view so it is visible where it landed.
     this.counterList
       .querySelector(`[data-id="${created.id}"]`)
@@ -351,18 +407,21 @@ export class RowCounter {
     const excluded = answer["Don't change the project total with this counter's own buttons"] === "yes";
     await api.updateCounter(id, (answer["Name"] ?? "").trim() || "Counter", target, excluded);
     await this.refresh();
+    this.tell();
   }
 
   /** Loads counters, progress and keys, then paints. */
   async refresh(): Promise<void> {
-    const [counters, progress, keys] = await Promise.all([
+    const [counters, progress, keys, pip] = await Promise.all([
       api.listCounters(this.patternId, this.projectId),
       api.getProgress(this.patternId, this.projectId),
       api.getCountKeys(),
+      api.pipStatus().catch(() => null),
     ]);
     this.counters = counters;
     this.progress = progress;
     this.keys = keys;
+    if (pip) this.pipKeys = pip.keys;
     this.render();
   }
 
@@ -405,6 +464,39 @@ export class RowCounter {
       this.keys = await api.saveCountKeys(next);
     } catch (e) {
       await say(e instanceof Error ? e.message : String(e), "Keys");
+    }
+    this.render();
+  }
+
+  /**
+   * A key for the picture-in-picture counter. It is taken from every other
+   * program while the window listens, so one that types is asked about first.
+   * Page Up and Page Down may be chosen here: a clicker sends them.
+   */
+  private async choosePipKey(which: "up" | "down"): Promise<void> {
+    const title = which === "up" ? "Picture in picture: count up key" : "Picture in picture: count down key";
+    const code = await captureKey(title, this.pipKeys[which], { allow: ["PageUp", "PageDown"] });
+    if (code === null || code === this.pipKeys[which]) return;
+    // Count up must have a key: Clear puts back the numpad's +. Count down may have none.
+    const next = { ...this.pipKeys, [which]: code || (which === "up" ? "NumpadAdd" : "") };
+    if (code && next.up === next.down) {
+      await say(`${keyLabel(code)} is already the key for counting ${which === "up" ? "down" : "up"}.`, title);
+      return;
+    }
+    if (
+      code &&
+      isTypingKey(code) &&
+      !(await askYesNo(`${keyLabel(code)} can't be typed in any other program while the picture-in-picture counter listens. Use it anyway?`, {
+        title,
+        okLabel: `Use ${keyLabel(code)}`,
+      }))
+    ) {
+      return;
+    }
+    try {
+      this.pipKeys = (await api.savePipKeys(next)).keys;
+    } catch (e) {
+      await say(e instanceof Error ? e.message : String(e), title);
     }
     this.render();
   }
@@ -463,6 +555,8 @@ export class RowCounter {
     this.root.dispatchEvent(new CustomEvent("counter-total", { bubbles: true, detail: this.progress.totalRows }));
     this.q('[data-act="key-up"]').textContent = keyLabel(this.keys.up);
     this.q('[data-act="key-down"]').textContent = keyLabel(this.keys.down);
+    this.q('[data-act="pip-key-up"]').textContent = keyLabel(this.pipKeys.up);
+    this.q('[data-act="pip-key-down"]').textContent = this.pipKeys.down ? keyLabel(this.pipKeys.down) : "None";
 
     if (!this.counters.length) {
       this.counterList.innerHTML =

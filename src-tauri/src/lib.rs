@@ -20,6 +20,7 @@ mod masterclasses;
 mod models;
 mod needle_size;
 mod people;
+mod pip;
 mod state;
 mod projects;
 mod ravelry;
@@ -48,6 +49,10 @@ pub fn run() {
                 .path()
                 .app_data_dir()
                 .unwrap_or_else(|_| PathBuf::from("."));
+            // A test run of a debug build keeps its own library, never the real
+            // one. Release builds have no such switch.
+            #[cfg(debug_assertions)]
+            let base = std::env::var_os("SHINY_TEST_DATA").map(PathBuf::from).unwrap_or(base);
 
             // A version that did not open last time is asked about first.
             guard::on_start(&base);
@@ -62,7 +67,18 @@ pub fn run() {
             };
             commands::purge_bin(&state);
             app.manage(state);
+            app.manage(pip::PipState::default());
             Ok(())
+        })
+        // The picture-in-picture counter goes with the app: closing the main
+        // window closes it too, and gives its key back.
+        .on_window_event(|window, event| {
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                if let Some(pip) = window.app_handle().get_webview_window(pip::LABEL) {
+                    let _ = pip.destroy();
+                }
+                window.app_handle().state::<pip::PipState>().stop();
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::add_pattern,
@@ -302,6 +318,11 @@ pub fn run() {
             update::startup_update_check,
             update::download_update,
             update::install_update,
+            pip::open_counter_pip,
+            pip::close_counter_pip,
+            pip::pip_status,
+            pip::set_pip_listening,
+            pip::save_pip_keys,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the knitting app");

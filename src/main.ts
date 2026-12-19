@@ -1,7 +1,9 @@
 import "./styles.css";
 import { open } from "@tauri-apps/plugin-dialog";
 import { clock, isPaused, sessionMs } from "./views/knit-time";
-import { installAutoTimer, noteActivity, stopIfLeft } from "./auto-timer";
+import { installAutoTimer, noteActivity, rowsCounted, stopIfLeft } from "./auto-timer";
+import { newSender, onCountNews } from "./counter-sync";
+import { startPip } from "./pip";
 import { installCardKeys } from "./views/card-keys";
 import { api, toBytes, type AiSettingsView, type KnitSession, type Pattern, type Project, type ScannedFile, type Shop, type Swatch, type Tool, type UpdateInfo, type Wish, type Yarn } from "./api";
 import { LibraryView } from "./views/library";
@@ -1032,7 +1034,16 @@ function escapeText(v: string): string {
 }
 
 const root = document.getElementById("app");
-if (root) {
+const params = new URLSearchParams(location.search);
+if (root && params.get("pip") === "1") {
+  // The picture-in-picture counter's window: the counter alone.
+  startPip(root, params);
+} else if (root) {
+  // A row counted in picture in picture is a row knitted: the timer hears it
+  // here, whatever this window shows.
+  onCountNews(newSender(), (news) => {
+    if (news.from === "pip" && news.projectId && news.rows) rowsCounted(news.projectId, news.rows);
+  });
   const app = new App(root);
   void app.start();
   // Opened: the crash guard need not ask about going back next time.

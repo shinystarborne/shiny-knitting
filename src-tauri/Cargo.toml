@@ -39,7 +39,7 @@ tokio = { version = "1", features = ["time", "macros", "rt"] }
 # Reading a shop's page in whatever character set it is in. Already built for
 # reqwest's charset feature; named here so the wishlist can use it directly.
 encoding_rs = "0.8"
-# Used only to wrap the OpenRouter key with Windows DPAPI, so the stored
+# Used to wrap the OpenRouter key with Windows DPAPI, so the stored
 # secret cannot be read by anything other than this Windows user account.
 windows = { version = "0.60", features = [
     "Win32_Foundation",
@@ -47,6 +47,9 @@ windows = { version = "0.60", features = [
     "Win32_System_Memory",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
+    # The picture-in-picture counter's key: RegisterHotKey, on a thread of its own.
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_System_Threading",
 ] }
 # Making a backup: the whole library in one zip, zip64 for one past 4 GB.
 zip = { version = "9.0.5", default-features = false, features = ["deflate"] }

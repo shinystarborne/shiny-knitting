@@ -4640,3 +4640,58 @@ button.tag.shop-tag.on { background: var(--accent-soft); border-color: var(--acc
 .picture-chart-colours { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; }
 .picture-chart-colour { white-space: nowrap; }
 @media (max-width: 700px) { .picture-chart-body { flex-direction: column; } .picture-chart-fields { width: 100%; } .picture-chart-stage { width: 100%; } }
+
+/* ---------- the row counter in picture in picture ---------- */
+
+/* Its own small window: the counter fills it, the count as big as the window
+   allows, so it can be read from across the desk. */
+.counter-pip-open { font-size: 14px; }
+.pip-window body { user-select: none; }
+.pip {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 4px 10px 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-raised);
+  overflow: hidden;
+}
+.pip-head { display: flex; align-items: center; gap: 4px; min-height: 26px; cursor: grab; }
+.pip-name { flex: 1; min-width: 0; font-size: 12px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pip-btn {
+  flex: none;
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 12px;
+  cursor: pointer;
+}
+.pip-btn:hover { color: var(--text); border-color: var(--border); }
+.pip-btn[hidden] { display: none; }
+.pip-count { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 4px; }
+.pip-total {
+  flex: 1;
+  text-align: center;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  font-size: clamp(28px, min(24vw, 42vh), 160px);
+}
+.pip-step {
+  flex: none;
+  width: clamp(30px, 14vw, 64px);
+  height: clamp(30px, 30vh, 64px);
+  padding: 0;
+  border-radius: 8px;
+  font-size: clamp(16px, 7vw, 30px);
+  cursor: pointer;
+}
+.pip-counters { margin: 0; font-size: 12px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pip-counters[hidden] { display: none; }
+.pip-key { margin: 2px 0 0; font-size: 11px; color: var(--text-dim); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pip-key.pip-key-off { color: var(--bad-text); }

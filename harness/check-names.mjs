@@ -48,6 +48,7 @@ export const CHECKS = [
   "__leftoverChecks",
   "__connectorChecks",
   "__toolPickerChecks",
+  "__pipChecks",
   "__masterclassChecks",
   "__tipChecks",
   "__ravelryChecks",
