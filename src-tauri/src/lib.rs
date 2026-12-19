@@ -77,7 +77,7 @@ pub fn run() {
                 if let Some(pip) = window.app_handle().get_webview_window(pip::LABEL) {
                     let _ = pip.destroy();
                 }
-                window.app_handle().state::<pip::PipState>().stop();
+                window.app_handle().state::<pip::PipState>().closed();
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -322,7 +322,7 @@ pub fn run() {
             pip::close_counter_pip,
             pip::pip_status,
             pip::set_pip_listening,
-            pip::save_pip_keys,
+            pip::pip_keys_changed,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the knitting app");

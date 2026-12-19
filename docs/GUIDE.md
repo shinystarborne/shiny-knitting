@@ -748,23 +748,22 @@ the same with `Shift` held and on any keyboard layout. The choices are saved.
 **Picture in picture.** For counting while the screens are busy with work or a
 video: `⧉` beside the counter's title opens it in a small window that stays on
 top of every other program. It shows the project, the total with `−` and `+`,
-and the counters that are switched on. Drag it by its top bar, resize it from
-an edge (the number grows with it), and it opens where it was left the next
-time. The app's own window can be minimised meanwhile; closing the app closes
-the small window too.
+**Last counted 30 seconds ago** (going up by itself, so a press that may not
+have landed can be checked at a glance), and the counters that are switched
+on. Drag it by its top bar, resize it from an edge (the number grows with it),
+and it opens where it was left the next time. The app's own window can be
+minimised meanwhile; closing the app closes the small window too.
 
-The small window has keys of its own that count **while another program is in
-front**: the numpad's `+` and `−` to start with. Choose others under the
-counter's `⚙`, in **Picture in picture**. A Bluetooth clicker or page turner
-that sends `Page Down` works, and so do the F-keys and media keys. While the
-small window listens, its keys count and reach no other program: `Num +` no
-longer types a plus in a spreadsheet, for example. `⏸` in the small window
-gives the keys back to other programs, `▶` takes them again, and closing it
-gives them back for good. A key that types (a letter, a digit) can be chosen,
-but the app asks first, since it couldn't be typed anywhere else while the
-window listens. If another program already holds the key, the small window
-says so; choose another. Only the chosen keys are ever seen by the app, never
-anything else typed. Count down can be left without a key.
+The counter's own keys count there **while another program is in front**: the
+count up and count down keys chosen under its `⚙`, and a counter's own key
+(Shift with it counts that counter down). Choose a clicker's key there and the
+clicker counts from anywhere. While the small window listens, those keys count
+and reach no other program: with J and K, a `j` or a `k` can't be typed in an
+email meanwhile. `⏸` in the small window gives the keys back to other
+programs, `▶` takes them again, and closing it gives them back for good. A key
+changed under the `⚙` while the small window is open is taken at once. If
+another program already holds a key, the small window says so. Only the
+chosen keys are ever seen by the app, never anything else typed.
 
 The count keys are the ones for working through a schematic. Set the line's
 thickness to the on-screen height of one chart row and each press lands on

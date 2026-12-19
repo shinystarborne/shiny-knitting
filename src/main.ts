@@ -1042,7 +1042,8 @@ if (root && params.get("pip") === "1") {
   // A row counted in picture in picture is a row knitted: the timer hears it
   // here, whatever this window shows.
   onCountNews(newSender(), (news) => {
-    if (news.from === "pip" && news.projectId && news.rows) rowsCounted(news.projectId, news.rows);
+    const knitted = news.rows || news.nudge || 0;
+    if (news.from === "pip" && news.projectId && knitted) rowsCounted(news.projectId, knitted);
   });
   const app = new App(root);
   void app.start();

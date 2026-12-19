@@ -2,10 +2,11 @@
  * Checks for the row counter in picture in picture: ⧉ on a project's
  * counter opens it where it was last; the small counter (mounted here in a
  * box, as its window has it) shows the project, the total and the counters
- * that are on; its key and buttons count, and the project's page shows it,
- * and the other way round; the timer hears its rows; ⏸ gives the key back,
- * and a key another program holds is said; its keys chosen under the
- * counter's ⚙, Page Down allowed and a typing key asked about first.
+ * that are on, and when it last counted; the counter's own keys (count up,
+ * count down, a counter's key and Shift with it) count there, and the
+ * project's page shows it, and the other way round; the timer hears its rows;
+ * keys changed under the counter's ⚙ are taken anew; ⏸ gives the keys back,
+ * and a key another program holds, or one Windows can't be asked for, is said.
  *
  * Run with the harness open:
  *   window.__pipChecks()
@@ -38,15 +39,16 @@ const invoke = <T>(cmd: string, args: Record<string, unknown> = {}) =>
 
 interface PipStore {
   open: boolean;
-  listening: boolean;
+  paused: boolean;
   patternId: string;
   projectId: string | null;
   bounds: unknown;
+  relistens: number;
 }
 
 export async function verifyPip() {
   const results: CheckResult[] = [];
-  const w = window as unknown as Record<string, unknown> & { __store: { patterns: Pattern[]; pip?: PipStore; pipKeys?: unknown } };
+  const w = window as unknown as Record<string, unknown> & { __store: { patterns: Pattern[]; pip?: PipStore; countKeys?: unknown } };
   const store = w.__store;
   const tab = (name: string) => (document.querySelector(`.tab-bar [data-tab="${name}"]`) as HTMLElement).click();
   const page = () => document.querySelector<HTMLElement>(".project-page");
@@ -54,20 +56,34 @@ export async function verifyPip() {
   const pageTotal = () => card()?.querySelector('[data-el="total"]')?.textContent?.trim() ?? "";
   const dialog = () => document.querySelector<HTMLElement>(".dialog-card");
   const box = document.createElement("div");
-  box.style.cssText = "position:fixed;right:20px;bottom:20px;width:280px;height:170px;z-index:9999";
+  box.style.cssText = "position:fixed;right:20px;bottom:20px;width:280px;height:190px;z-index:9999";
   const pip = (sel: string) => box.querySelector<HTMLElement>(sel);
   const pipTotal = () => pip('[data-el="total"]')?.textContent ?? "";
-  const pipKey = (which: string) => (w.__pipKey as (k: string) => Promise<void>)(which);
+  const pipKey = (id: number) => (w.__pipKey as (k: number) => Promise<void>)(id);
   const keyLine = () => pip('[data-el="key"]')?.textContent ?? "";
+  const since = () => pip('[data-el="since"]');
+  const counterLine = () => pip('[data-el="counters"]')?.textContent ?? "";
   const press = (code: string) => document.dispatchEvent(new KeyboardEvent("keydown", { key: code, code, bubbles: true, cancelable: true }));
+  const relisten = async () => {
+    pip('[data-act="listen"]')!.click();
+    await waitFor(() => !!store.pip?.paused, "paused", 3000).catch(() => {});
+    await wait(50);
+    pip('[data-act="listen"]')!.click();
+    await waitFor(() => !store.pip?.paused, "listening", 3000).catch(() => {});
+    await wait(100);
+  };
   const savedBounds = localStorage.getItem(PIP_BOUNDS_KEY);
+  const savedKeys = store.countKeys;
   const ids: string[] = [];
 
   try {
     const pattern = store.patterns.find((p) => p.format === "pdf")!;
     const knitted = await invoke<Project>("add_project", { input: { name: "Counted from afar", patternId: pattern.id, notes: "", startedAt: null, toolIds: [], yarns: [] } });
     ids.push(knitted.id);
+    delete store.countKeys;
     localStorage.removeItem(`auto-timer:last-count:${knitted.id}`);
+    const lastKey = `counter:last-count:${pattern.id}:${knitted.id}`;
+    localStorage.removeItem(lastKey);
     tab("projects");
     await waitFor(() => !!document.querySelector(".projects"), "the projects");
     document.querySelector(".projects")!.dispatchEvent(new CustomEvent("open-project-page", { bubbles: true, detail: knitted.id }));
@@ -87,60 +103,78 @@ export async function verifyPip() {
     const counter = new PipCounter(box, pattern.id, knitted.id);
     await counter.mount();
     await waitFor(() => pip('[data-el="name"]')?.textContent === "Counted from afar", "the name");
-    check(results, "the small counter: the project's name, the total, its key", pipTotal() === "0" && keyLine() === "Num + counts · Num − back", `${pipTotal()} | ${keyLine()}`);
+    check(results, "the small counter: the project's name, the total, and the counter's own keys (J and K)", pipTotal() === "0" && keyLine() === "J counts · K back", `${pipTotal()} | ${keyLine()}`);
+    check(results, "…no Last counted line before anything is counted", since()?.hidden === true);
     check(results, "…dragged by its top bar", pip(".pip-head")?.hasAttribute("data-tauri-drag-region") && pip(".pip-name")?.hasAttribute("data-tauri-drag-region"));
 
-    await pipKey("up");
-    await pipKey("up");
-    check(results, "its key counts: twice is 2", pipTotal() === "2", pipTotal());
+    await pipKey(1);
+    await pipKey(1);
+    check(results, "the count up key counts there: twice is 2", pipTotal() === "2", pipTotal());
+    check(results, "…and it says when: Last counted just now", since()?.hidden === false && since()!.textContent === "Last counted just now", since()?.textContent ?? "");
     await waitFor(() => pageTotal() === "2", "the page to follow", 3000).catch(() => {});
     check(results, "…and the project's page shows it", pageTotal() === "2", pageTotal());
     check(results, "…a row knitted, for the timer", localStorage.getItem(`auto-timer:last-count:${knitted.id}`) !== null);
-    await pipKey("down");
+    await pipKey(2);
     await waitFor(() => pageTotal() === "1", "the page to follow", 3000).catch(() => {});
-    check(results, "the down key counts back, here and there", pipTotal() === "1" && pageTotal() === "1", `${pipTotal()} / ${pageTotal()}`);
+    check(results, "the count down key counts back, here and there", pipTotal() === "1" && pageTotal() === "1", `${pipTotal()} / ${pageTotal()}`);
     await Promise.all([counter.press(1), counter.press(1), counter.press(1)]);
     check(results, "three presses at once are three rows, in order", pipTotal() === "4", pipTotal());
 
-    await invoke("add_counter", { patternId: pattern.id, projectId: knitted.id, input: { name: "Sleeve", target: 40, enabled: true, excludedFromTotal: false } });
+    localStorage.setItem(lastKey, String(Date.now() - 95_000));
+    await waitFor(() => since()!.textContent === "Last counted 1 minute ago", "the line to tick", 2500).catch(() => {});
+    check(results, "Last counted goes up by itself", since()!.textContent === "Last counted 1 minute ago", since()!.textContent ?? "");
+
+    const sleeve = await invoke<{ id: string }>("add_counter", { patternId: pattern.id, projectId: knitted.id, input: { name: "Sleeve", target: 40, enabled: true, excludedFromTotal: false } });
     card()!.querySelector<HTMLElement>('[data-act="total-inc"]')!.click();
     await waitFor(() => pipTotal() === "5", "the small counter to follow", 3000).catch(() => {});
-    check(results, "counted on the page: the small counter follows, with the counters that are on", pipTotal() === "5" && /Sleeve 1\/40/.test(pip('[data-el="counters"]')?.textContent ?? ""), `${pipTotal()} | ${pip('[data-el="counters"]')?.textContent}`);
+    check(results, "counted on the page: the small counter follows, with the counters that are on", pipTotal() === "5" && /Sleeve 1\/40/.test(counterLine()), `${pipTotal()} | ${counterLine()}`);
+    check(results, "…and Last counted with it", since()!.textContent === "Last counted just now", since()!.textContent ?? "");
     pip('[data-act="inc"]')!.click();
     await waitFor(() => pageTotal() === "6", "the page", 3000).catch(() => {});
     check(results, "its + counts too", pipTotal() === "6" && pageTotal() === "6", `${pipTotal()} / ${pageTotal()}`);
 
+    // A counter given its own key under the ⚙: taken for the small window too.
+    card()!.querySelector<HTMLElement>('[data-act="settings"]')!.click();
+    check(results, "no keys of its own under the ⚙ any more: the counter's are used", !card()!.querySelector('[data-act^="pip-key"]'));
+    await waitFor(() => !!card()!.querySelector(`[data-act="c-key"][data-id="${sleeve.id}"]`), "the Sleeve's key button");
+    card()!.querySelector<HTMLElement>(`[data-act="c-key"][data-id="${sleeve.id}"]`)!.click();
+    await waitFor(() => !!document.querySelector(".key-capture"), "the key asked for");
+    press("KeyS");
+    await waitFor(() => keyLine() === "J counts · K back · S Sleeve", "the key taken", 3000).catch(() => {});
+    check(results, "a counter's key chosen on the page: taken anew, and named", store.pip!.relistens === 1 && keyLine() === "J counts · K back · S Sleeve", `${store.pip!.relistens} | ${keyLine()}`);
+    const sKey = counter["status"]!.keys.find((k) => k.code === "KeyS" && !k.shift)!;
+    const shiftS = counter["status"]!.keys.find((k) => k.code === "KeyS" && k.shift)!;
+    localStorage.removeItem(`auto-timer:last-count:${knitted.id}`);
+    await pipKey(sKey.id);
+    await pipKey(sKey.id);
+    check(results, "its key counts that counter alone, like its +", /Sleeve 4\/40/.test(counterLine()), counterLine());
+    await waitFor(() => localStorage.getItem(`auto-timer:last-count:${knitted.id}`) !== null, "the timer to hear it", 3000).catch(() => {});
+    check(results, "…knitting, for the timer", localStorage.getItem(`auto-timer:last-count:${knitted.id}`) !== null);
+    await pipKey(shiftS.id);
+    await waitFor(() => /Sleeve 3\/40/.test(card()?.textContent ?? ""), "the page", 3000).catch(() => {});
+    check(results, "…Shift with it counts it down, and the page shows it", /Sleeve 3\/40/.test(counterLine()) && /3\s*\/\s*40/.test(card()!.textContent ?? ""), `${counterLine()} | ${card()!.textContent}`);
+
+    card()!.querySelector<HTMLElement>('[data-act="key-up"]')!.click();
+    await waitFor(() => !!document.querySelector(".key-capture"), "the key asked for");
+    press("KeyN");
+    await waitFor(() => keyLine().startsWith("N counts"), "the key taken", 3000).catch(() => {});
+    check(results, "a new count up key: taken anew", store.pip!.relistens === 2 && keyLine() === "N counts · K back · S Sleeve", `${store.pip!.relistens} | ${keyLine()}`);
+
     pip('[data-act="listen"]')!.click();
     await waitFor(() => /^Paused/.test(keyLine()), "paused", 3000).catch(() => {});
-    check(results, "⏸ gives the key back, and says so", !store.pip!.listening && keyLine() === "Paused: Num + goes to other programs" && pip('[data-act="listen"]')!.textContent === "▶", keyLine());
-    w.__pipTaken = ["up"];
+    check(results, "⏸ gives the keys back, and says which", store.pip!.paused && keyLine() === "Paused: N, K and S go to other programs" && pip('[data-act="listen"]')!.textContent === "▶", keyLine());
     pip('[data-act="listen"]')!.click();
-    await waitFor(() => /in use/.test(keyLine()), "taken", 3000).catch(() => {});
-    check(results, "a key another program holds is said", keyLine() === "Num + is in use by another program. Keys: the counter's ⚙.", keyLine());
-    w.__pipTaken = undefined;
+    await waitFor(() => !/^Paused/.test(keyLine()), "listening", 3000).catch(() => {});
+    check(results, "▶ takes them again", !store.pip!.paused && keyLine() === "N counts · K back · S Sleeve" && pip('[data-act="listen"]')!.textContent === "⏸", keyLine());
 
-    // Its keys, under the counter's gear.
-    card()!.querySelector<HTMLElement>('[data-act="settings"]')!.click();
-    const chip = (which: string) => card()!.querySelector<HTMLElement>(`[data-act="pip-key-${which}"]`)!;
-    check(results, "the counter's ⚙ has the picture-in-picture keys", chip("up").textContent === "Num +" && chip("down").textContent === "Num −", `${chip("up").textContent} ${chip("down").textContent}`);
-    chip("up").click();
-    await waitFor(() => !!document.querySelector(".key-capture"), "the key asked for");
-    press("PageDown");
-    await waitFor(() => chip("up").textContent === "Page Down", "saved", 3000).catch(() => {});
-    check(results, "Page Down can be its key (a clicker sends it)", chip("up").textContent === "Page Down" && JSON.stringify(store.pipKeys) === JSON.stringify({ up: "PageDown", down: "NumpadSubtract" }), JSON.stringify(store.pipKeys));
-    chip("down").click();
-    await waitFor(() => !!document.querySelector(".key-capture"), "the key asked for");
-    press("KeyJ");
-    await waitFor(() => !!dialog() && /can't be typed/.test(dialog()!.textContent ?? ""), "the question", 3000).catch(() => {});
-    check(results, "a typing key is asked about first: it can't be typed elsewhere", /J can't be typed in any other program/.test(dialog()?.textContent ?? ""), dialog()?.textContent ?? "no question");
-    [...dialog()!.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Cancel")?.click();
-    await wait(200);
-    check(results, "…and left as it was, not used", chip("down").textContent === "Num −");
-    chip("down").click();
-    await waitFor(() => !!document.querySelector(".key-capture"), "the key asked for");
-    [...document.querySelectorAll<HTMLButtonElement>(".key-capture button")].find((b) => b.textContent === "Clear")!.click();
-    await waitFor(() => chip("down").textContent === "None", "cleared", 3000).catch(() => {});
-    check(results, "count down may have no key", chip("down").textContent === "None", chip("down").textContent ?? "");
+    w.__pipTaken = ["KeyK"];
+    await relisten();
+    check(results, "a key another program holds is said", keyLine() === "K is in use by another program. Keys: the counter's ⚙.", keyLine());
+    w.__pipTaken = undefined;
+    w.__pipUnknown = ["KeyS"];
+    await relisten();
+    check(results, "a key Windows can't be asked for is said", keyLine() === "S can't count from other programs. Keys: the counter's ⚙.", keyLine());
+    w.__pipUnknown = undefined;
 
     pip('[data-act="close"]')!.click();
     await waitFor(() => !store.pip!.open, "closed", 3000).catch(() => {});
@@ -149,9 +183,11 @@ export async function verifyPip() {
     check(results, "the suite ran to completion", false, String((err as Error)?.message ?? err));
   } finally {
     w.__pipTaken = undefined;
+    w.__pipUnknown = undefined;
     delete w.__pipKey;
-    delete store.pipKeys;
     delete store.pip;
+    if (savedKeys === undefined) delete store.countKeys;
+    else store.countKeys = savedKeys;
     box.remove();
     if (savedBounds === null) localStorage.removeItem(PIP_BOUNDS_KEY);
     else localStorage.setItem(PIP_BOUNDS_KEY, savedBounds);

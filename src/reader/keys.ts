@@ -83,11 +83,6 @@ export function isCapturing(): boolean {
   return capturing;
 }
 
-/** Whether a key types something (a letter, a digit, a sign, a space, a new line), rather than only doing something. */
-export function isTypingKey(code: string): boolean {
-  return /^(Key[A-Z]|Digit\d|Space|Enter|Backspace|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash|Backquote)$/.test(code);
-}
-
 /** Whether a key press is a plain press of a key, with no Ctrl, Alt or Cmd. */
 export function isPlainPress(e: KeyboardEvent): boolean {
   return !e.ctrlKey && !e.altKey && !e.metaKey;
@@ -100,7 +95,7 @@ export function isPlainPress(e: KeyboardEvent): boolean {
  * Held as the only thing listening to the keyboard while it is up, so the
  * key being chosen does not also count a row or close the pattern.
  */
-export function captureKey(title: string, current: string, options: { allow?: string[] } = {}): Promise<string | null> {
+export function captureKey(title: string, current: string): Promise<string | null> {
   return new Promise((resolve) => {
     const overlay = document.createElement("div");
     overlay.className = "modal-backdrop dialog-backdrop";
@@ -140,7 +135,7 @@ export function captureKey(title: string, current: string, options: { allow?: st
       e.preventDefault();
       e.stopImmediatePropagation();
       if (e.code === "Escape") return finish(null);
-      if (!isPlainPress(e) || (RESERVED.has(e.code) && !options.allow?.includes(e.code)) || !e.code) {
+      if (!isPlainPress(e) || RESERVED.has(e.code) || !e.code) {
         prompt.textContent = `${keyLabel(e.code) || "That key"} can't be used. Press another, or Escape to cancel.`;
         return;
       }

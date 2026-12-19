@@ -17,6 +17,8 @@ export interface CountNews {
   projectId: string;
   /** Rows counted on the total, to step a line by; 0 for any other change. */
   rows: number;
+  /** A count on one counter alone, by its own key: knitting for the timer, but no line moves. */
+  nudge?: number;
   /** "pip" from the picture-in-picture counter, "page" from a project's page. */
   from: "pip" | "page";
   /** The counter that sent it, so it does not answer itself. */

@@ -1,11 +1,11 @@
-import { api, type Counter, type CountKeys, type CountOutcome, type PipKeys, type Progress } from "../api";
+import { api, type Counter, type CountKeys, type CountOutcome, type Progress } from "../api";
 import { announce, isAbout, newSender, onCountNews } from "../counter-sync";
 import { rememberedBounds } from "../pip";
 import { rowsCounted } from "../auto-timer";
-import { askForm, askYesNo, say } from "../dialogs";
+import { askForm, say } from "../dialogs";
 import { closestEl } from "../dom";
 import { CLICK_SOUNDS, clickSound, isClickMuted, playClick, setClickMuted, setClickSound, type ClickSound } from "./click";
-import { captureKey, isPlainPress, isTypingKey, keyLabel } from "./keys";
+import { captureKey, isPlainPress, keyLabel } from "./keys";
 import { lastCounted, noteCounted, sinceLabel } from "./last-count";
 
 /**
@@ -35,8 +35,6 @@ export class RowCounter {
   private progress: Progress | null = null;
   /** The count up / count down keys, shared by every pattern. */
   private keys: CountKeys = { up: "KeyJ", down: "KeyK" };
-  /** The picture-in-picture counter's keys, taken from other programs while it listens. */
-  private pipKeys: PipKeys = { up: "NumpadAdd", down: "NumpadSubtract" };
   /** This counter, as the sender of its news to the picture-in-picture one. */
   private me = newSender();
 
@@ -83,7 +81,7 @@ export class RowCounter {
     this.root.innerHTML = `
       <div class="counter-head">
         <h3>Row counter</h3>
-        <button class="ghost counter-pip-open" data-act="pip" title="Picture in picture: the counter in a small window on top of other programs, with a key that counts while they are in front" aria-label="Picture in picture">⧉</button>
+        <button class="ghost counter-pip-open" data-act="pip" title="Picture in picture: the counter in a small window on top of other programs, its keys counting while they are in front" aria-label="Picture in picture">⧉</button>
         <button class="ghost counter-sound counter-setting" data-act="sound" title="Counting sound">♪</button>
         <button class="ghost counter-gear" data-act="settings" title="Settings: sound, keys, ±10, Reset, and counters" aria-label="Counter settings" aria-pressed="false">⚙</button>
       </div>
@@ -138,19 +136,9 @@ export class RowCounter {
             without counting. A counter can have its own key (its <em>Key</em>
             button): the key works like its + button, and Shift with it like −.
           </p>
-          <label>Picture in picture <span class="hint">(⧉)</span></label>
-          <div class="key-row">
-            <span>Count up</span>
-            <button class="key-chip" data-act="pip-key-up" title="Choose the key that counts a row while the picture-in-picture counter is open"></button>
-          </div>
-          <div class="key-row">
-            <span>Count down</span>
-            <button class="key-chip" data-act="pip-key-down" title="Choose the key that counts a row back while the picture-in-picture counter is open"></button>
-          </div>
           <p class="hint">
-            While the small window listens, these keys count here from any program and reach
-            no other: a clicker's key, a numpad key or an F-key suits them. ⏸ in the window
-            gives them back.
+            In picture in picture (⧉) the same keys count from any program, and reach no
+            other while the small window listens. ⏸ there gives them back.
           </p>
         </div>
       </div>
@@ -266,12 +254,6 @@ export class RowCounter {
         break;
       case "c-key":
         if (id) await this.chooseCounterKey(id);
-        break;
-      case "pip-key-up":
-        await this.choosePipKey("up");
-        break;
-      case "pip-key-down":
-        await this.choosePipKey("down");
         break;
       case "pip":
         try {
@@ -412,16 +394,14 @@ export class RowCounter {
 
   /** Loads counters, progress and keys, then paints. */
   async refresh(): Promise<void> {
-    const [counters, progress, keys, pip] = await Promise.all([
+    const [counters, progress, keys] = await Promise.all([
       api.listCounters(this.patternId, this.projectId),
       api.getProgress(this.patternId, this.projectId),
       api.getCountKeys(),
-      api.pipStatus().catch(() => null),
     ]);
     this.counters = counters;
     this.progress = progress;
     this.keys = keys;
-    if (pip) this.pipKeys = pip.keys;
     this.render();
   }
 
@@ -466,39 +446,8 @@ export class RowCounter {
       await say(e instanceof Error ? e.message : String(e), "Keys");
     }
     this.render();
-  }
-
-  /**
-   * A key for the picture-in-picture counter. It is taken from every other
-   * program while the window listens, so one that types is asked about first.
-   * Page Up and Page Down may be chosen here: a clicker sends them.
-   */
-  private async choosePipKey(which: "up" | "down"): Promise<void> {
-    const title = which === "up" ? "Picture in picture: count up key" : "Picture in picture: count down key";
-    const code = await captureKey(title, this.pipKeys[which], { allow: ["PageUp", "PageDown"] });
-    if (code === null || code === this.pipKeys[which]) return;
-    // Count up must have a key: Clear puts back the numpad's +. Count down may have none.
-    const next = { ...this.pipKeys, [which]: code || (which === "up" ? "NumpadAdd" : "") };
-    if (code && next.up === next.down) {
-      await say(`${keyLabel(code)} is already the key for counting ${which === "up" ? "down" : "up"}.`, title);
-      return;
-    }
-    if (
-      code &&
-      isTypingKey(code) &&
-      !(await askYesNo(`${keyLabel(code)} can't be typed in any other program while the picture-in-picture counter listens. Use it anyway?`, {
-        title,
-        okLabel: `Use ${keyLabel(code)}`,
-      }))
-    ) {
-      return;
-    }
-    try {
-      this.pipKeys = (await api.savePipKeys(next)).keys;
-    } catch (e) {
-      await say(e instanceof Error ? e.message : String(e), title);
-    }
-    this.render();
+    // The picture-in-picture counter takes the new key.
+    this.tell();
   }
 
   private async chooseCounterKey(id: string): Promise<void> {
@@ -516,6 +465,7 @@ export class RowCounter {
     await api.setCounterKey(id, code);
     counter.hotkey = code;
     this.render();
+    this.tell();
   }
 
   /** The rows counted on the total. */
@@ -555,8 +505,6 @@ export class RowCounter {
     this.root.dispatchEvent(new CustomEvent("counter-total", { bubbles: true, detail: this.progress.totalRows }));
     this.q('[data-act="key-up"]').textContent = keyLabel(this.keys.up);
     this.q('[data-act="key-down"]').textContent = keyLabel(this.keys.down);
-    this.q('[data-act="pip-key-up"]').textContent = keyLabel(this.pipKeys.up);
-    this.q('[data-act="pip-key-down"]').textContent = this.pipKeys.down ? keyLabel(this.pipKeys.down) : "None";
 
     if (!this.counters.length) {
       this.counterList.innerHTML =

@@ -74,14 +74,38 @@ const store = {
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
-/** The picture-in-picture counter as the backend reports it. */
+/**
+ * The picture-in-picture counter as the backend reports it: the counter's own
+ * keys (count up, count down, each counter's key and Shift with it), each
+ * once, as pip.rs plan_keys numbers them. `window.__pipTaken` (codes) plays
+ * another program holding a key; `window.__pipUnknown` (codes) a key Windows
+ * can't be asked for.
+ */
 function pipStatus() {
-  return {
-    keys: clone(store.pipKeys ?? { up: "NumpadAdd", down: "NumpadSubtract" }),
-    open: !!store.pip?.open,
-    listening: !!store.pip?.listening,
-    taken: store.pip?.open ? [...(window.__pipTaken ?? [])] : [],
+  const keys = [];
+  const unknown = [];
+  const odd = window.__pipUnknown ?? [];
+  const add = (code, shift, counter, step) => {
+    if (!code || keys.some((k) => k.code === code && k.shift === shift)) return;
+    if (odd.includes(code)) {
+      if (!unknown.includes(code)) unknown.push(code);
+      return;
+    }
+    keys.push({ id: keys.length + 1, code, shift, counter, step });
   };
+  const pip = store.pip;
+  if (pip?.open) {
+    const count = store.countKeys ?? { up: "KeyJ", down: "KeyK" };
+    add(count.up, false, "", 1);
+    add(count.down, false, "", -1);
+    for (const c of scopedCounters(pip.patternId, pip.projectId).filter((x) => x.hotkey)) {
+      add(c.hotkey, false, c.id, 1);
+      add(c.hotkey, true, c.id, -1);
+    }
+  }
+  const listening = !!pip?.open && !pip.paused;
+  const taken = listening ? keys.filter((k) => (window.__pipTaken ?? []).includes(k.code)).map((k) => k.id) : [];
+  return { keys, open: !!pip?.open, listening, taken, unknown };
 }
 
 /** update_project's changes, which syncLinks can refuse part way; see update_project. */
@@ -1587,25 +1611,22 @@ const handlers = {
     return clone(store.countKeys);
   },
   // The picture-in-picture counter: no window here, only what was asked for.
-  // `window.__pipTaken` (["up"]…) plays another program holding a key.
+  // `relistens` counts the times its keys were taken anew.
   open_counter_pip: ({ patternId, projectId, bounds }) => {
     if (!store.patterns.some((p) => p.id === patternId)) throw new Error("That pattern is not in the library.");
-    store.pip = { open: true, listening: !(window.__pipTaken ?? []).length, patternId, projectId: projectId ?? null, bounds: bounds ?? null };
+    store.pip = { open: true, paused: false, patternId, projectId: projectId ?? null, bounds: bounds ?? null, relistens: 0 };
     return pipStatus();
   },
   close_counter_pip: () => {
-    store.pip = { ...(store.pip ?? {}), open: false, listening: false };
+    store.pip = { ...(store.pip ?? {}), open: false };
   },
   pip_status: () => pipStatus(),
   set_pip_listening: ({ on }) => {
-    store.pip = { ...(store.pip ?? {}), listening: !!on && !!store.pip?.open && !(window.__pipTaken ?? []).length };
+    if (store.pip) store.pip.paused = !on;
     return pipStatus();
   },
-  save_pip_keys: ({ keys }) => {
-    if (!keys.up || keys.up === keys.down || ["Tab", "Escape"].includes(keys.up) || ["Tab", "Escape"].includes(keys.down)) {
-      throw new Error("Count up and count down need two different keys.");
-    }
-    store.pipKeys = { up: keys.up, down: keys.down ?? "" };
+  pip_keys_changed: () => {
+    if (store.pip?.open && !store.pip.paused) store.pip.relistens = (store.pip.relistens ?? 0) + 1;
     return pipStatus();
   },
   // How the sidebar spells the needle sizes: an app_settings-backed pair, as

@@ -4691,6 +4691,9 @@ button.tag.shop-tag.on { background: var(--accent-soft); border-color: var(--acc
   font-size: clamp(16px, 7vw, 30px);
   cursor: pointer;
 }
+/* "Last counted 30 seconds ago": one line, so ticking never moves the rest. */
+.pip-since { margin: 0 0 2px; font-size: 12px; color: var(--text-dim); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.pip-since[hidden] { display: none; }
 .pip-counters { margin: 0; font-size: 12px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pip-counters[hidden] { display: none; }
 .pip-key { margin: 2px 0 0; font-size: 11px; color: var(--text-dim); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

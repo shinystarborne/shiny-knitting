@@ -111,10 +111,17 @@ export interface CountOutcome {
   counters: Counter[];
 }
 
-/** The keys the picture-in-picture counter takes while it listens; `down` may be "". */
-export interface PipKeys {
-  up: string;
-  down: string;
+/**
+ * A key the picture-in-picture counter takes while it listens: one chosen
+ * under the counter's ⚙. `counter` is the counter it counts on its own ("" for
+ * the total); `shift` is Shift with that counter's key, counting it down.
+ */
+export interface PipKey {
+  id: number;
+  code: string;
+  shift: boolean;
+  counter: string;
+  step: number;
 }
 
 /** Where the picture-in-picture counter was, in logical pixels. */
@@ -125,12 +132,16 @@ export interface PipBounds {
   height: number;
 }
 
-/** Its keys, whether it is open and listening, and which keys another program holds ("up", "down"). */
+/**
+ * Its keys, whether it is open and listening, the ids of the keys another
+ * program holds, and the codes of keys that can't be taken from other programs.
+ */
 export interface PipStatus {
-  keys: PipKeys;
+  keys: PipKey[];
   open: boolean;
   listening: boolean;
-  taken: ("up" | "down")[];
+  taken: number[];
+  unknown: string[];
 }
 
 export interface Progress {
@@ -1527,13 +1538,13 @@ export const api = {
   setCounterKey: (id: string, hotkey: string) => invoke<void>("set_counter_key", { id, hotkey }),
   getCountKeys: () => invoke<CountKeys>("get_count_keys"),
   saveCountKeys: (keys: CountKeys) => invoke<CountKeys>("save_count_keys", { keys }),
-  // The row counter in picture in picture, and the keys it takes while it listens.
+  // The row counter in picture in picture, and the counter's keys it takes while it listens.
   openCounterPip: (patternId: string, projectId: string | null, bounds: PipBounds | null) =>
     invoke<PipStatus>("open_counter_pip", { patternId, projectId, bounds }),
   closeCounterPip: () => invoke<void>("close_counter_pip"),
   pipStatus: () => invoke<PipStatus>("pip_status"),
   setPipListening: (on: boolean) => invoke<PipStatus>("set_pip_listening", { on }),
-  savePipKeys: (keys: PipKeys) => invoke<PipStatus>("save_pip_keys", { keys }),
+  pipKeysChanged: () => invoke<PipStatus>("pip_keys_changed"),
 
   // How the library's needle size filter spells each size.
   getNeedleSizeDisplay: () => invoke<NeedleSizeFormat>("get_needle_size_display"),
