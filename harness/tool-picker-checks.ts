@@ -1,7 +1,7 @@
 /**
  * Checks for choosing a project's needles and hooks: the search (a number a
  * size in mm or a length in cm, words anything said about it), the Kind and
- * System choices narrowing the list, each tool a button that puts it on, the
+ * System choices narrowing the list, and a cable's connector size and length, each tool a button that puts it on, the
  * arrow keys only moving between them, and what is typed staying while
  * pieces are added.
  *
@@ -9,7 +9,7 @@
  *   window.__toolPickerChecks()
  */
 import type { Tool } from "../src/api";
-import { pickerMatches, systemOf } from "../src/views/tool-filter";
+import { NO_PICKER_FILTER, pickerMatches, systemOf } from "../src/views/tool-filter";
 
 interface CheckResult {
   name: string;
@@ -37,7 +37,7 @@ const invoke = <T>(cmd: string, args: Record<string, unknown> = {}) =>
 const tool = (fields: Partial<Tool>): Tool =>
   ({ id: "x", kind: "circular", sizeMm: 0, lengthCm: 0, cableCm: 0, cableSize: "", connector: "", adapterTo: "", brand: "", material: "", projectId: null, projectName: "", notes: "", addedAt: 0, uses: [], ...fields }) as Tool;
 
-const any = { search: "", kind: "", system: "" };
+const any = NO_PICKER_FILTER;
 
 function pure(results: CheckResult[]): void {
   const circ = tool({ kind: "circular", sizeMm: 3, cableCm: 40, brand: "ChiaoGoo" });
@@ -49,6 +49,9 @@ function pure(results: CheckResult[]): void {
   const lotus = tool({ kind: "cable", cableCm: 60, brand: "Lotus Yarns" });
   check(results, "a Lotus Yarns cable is ChiaoGoo's system, found by either name", systemOf(lotus) === "chiaogoo" && m(lotus, "chiaogoo") && m(lotus, "lotus"));
   check(results, "a fixed circular or a hook has no system, whatever its brand", systemOf(circ) === "" && systemOf(tool({ kind: "hook", brand: "KnitPro" })) === "");
+  const small60 = tool({ kind: "cable", cableCm: 60, cableSize: "small" });
+  check(results, "a connector size chosen: tips and cables of it", pickerMatches(small60, { ...any, cableSize: "small" }) && !pickerMatches(small60, { ...any, cableSize: "large" }) && pickerMatches(tool({ kind: "tips", sizeMm: 4, cableSize: "small" }), { ...any, cableSize: "small" }));
+  check(results, "a cable length chosen: cables and fixed circulars of it, not tips 60 long", pickerMatches(small60, { ...any, length: "60" }) && pickerMatches(tool({ kind: "circular", sizeMm: 4, cableCm: 60 }), { ...any, length: "60" }) && !pickerMatches(tool({ kind: "dpn", sizeMm: 2, lengthCm: 60 }), { ...any, length: "60" }) && !pickerMatches(small60, { ...any, length: "80" }));
   check(results, "the kind and system chosen narrow too", pickerMatches(lotus, { ...any, system: "chiaogoo" }) && !pickerMatches(circ, { ...any, system: "chiaogoo" }) && !pickerMatches(lotus, { ...any, kind: "tips" }));
 }
 
@@ -125,6 +128,16 @@ export async function verifyToolPicker() {
     check(results, "…and Cables with it: the Lotus cable, not the tips", now.includes(lotus.id) && !now.includes(tips.id), now.join());
     chip("tool-kind", "")!.click();
     chip("tool-system", "")!.click();
+
+    check(results, "Connector and Cable rows: the sizes and lengths there are", !!chip("tool-connector", "small") && !!chip("tool-length", "60") && !!chip("tool-length", "80") && !chip("tool-length", "15"));
+    chip("tool-connector", "small")!.click();
+    now = shown();
+    check(results, "Small chosen: the small tips and the small Lotus cable, not the KnitPro cable whose size is not said", now.includes(tips.id) && now.includes(lotus.id) && !now.includes(knitpro.id) && !now.includes(hook.id), now.join());
+    chip("tool-connector", "")!.click();
+    chip("tool-length", "80")!.click();
+    now = shown();
+    check(results, "80 cm chosen: the 80 cm cable, not the 60 cm one nor the tips", now.includes(knitpro.id) && !now.includes(lotus.id) && !now.includes(tips.id), now.join());
+    chip("tool-length", "")!.click();
 
     picker().querySelector<HTMLElement>(`[data-act="tool-use"][data-id="${tips.id}"]`)!.click();
     await waitFor(() => /ChiaoGoo/.test(onIt()), "the tips on the project");

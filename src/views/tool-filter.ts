@@ -249,12 +249,28 @@ export function systemShort(system: string): string {
   return SYSTEM_SHORT[system] ?? connectorLabel(system);
 }
 
-/** What the picker narrows by: words typed, a kind, a system; each empty for any. */
+/** What the picker narrows by: words typed, a kind, a system, a connector size, a cable length in cm; each empty for any. */
 export interface PickerFilter {
   search: string;
   kind: string;
   system: string;
+  cableSize: string;
+  length: string;
 }
+
+/** Nothing narrowed: every tool. */
+export const NO_PICKER_FILTER: PickerFilter = { search: "", kind: "", system: "", cableSize: "", length: "" };
+
+/** The connector sizes in their order, small to large, for sorting and choosing. */
+export const CABLE_SIZE_ORDER: string[] = CABLE_SIZES.map((c) => c.key);
+
+/** The cable length a tool has: a cable's, or a fixed circular's tip to tip; 0 for none. */
+export function cableLength(t: Tool): number {
+  return t.kind === "cable" || t.kind === "circular" ? t.cableCm : 0;
+}
+
+/** A length as a choice: "80 cm". */
+export const lengthLabel = (cm: string): string => `${cm} cm`;
 
 /**
  * Whether a tool is one the picker shows for what is typed and chosen. Every
@@ -267,6 +283,8 @@ export interface PickerFilter {
 export function pickerMatches(t: Tool, f: PickerFilter): boolean {
   if (f.kind && t.kind !== f.kind) return false;
   if (f.system && systemOf(t) !== f.system) return false;
+  if (f.cableSize && t.cableSize !== f.cableSize) return false;
+  if (f.length && trim(cableLength(t)) !== f.length) return false;
   const words = f.search.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return true;
   const system = systemOf(t);

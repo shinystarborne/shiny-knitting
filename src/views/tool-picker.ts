@@ -1,11 +1,16 @@
 import type { Tool } from "../api";
 import {
+  CABLE_SIZE_ORDER,
+  cableLength,
+  cableSizeLabel,
   describe,
   fitOnProject,
   isFree,
   KIND_ORDER,
   kindLabel,
   kindShort,
+  lengthLabel,
+  NO_PICKER_FILTER,
   pickerMatches,
   projectName,
   systemOf,
@@ -23,7 +28,8 @@ interface Offer {
 
 /**
  * Choosing a project's needles and hooks: the ones on it, each with ✕, and
- * the rest to add from, searched and narrowed by kind and system.
+ * the rest to add from, searched and narrowed by kind, system, connector
+ * size and cable length.
  *
  * The list offers free tools first, then the ones on another project, since a
  * needle often moves from one project to the next; choosing one of those
@@ -39,7 +45,7 @@ export class ToolPicker {
   private onRemove: (id: string) => void;
   /** Interchangeable tips on it: the pair (""), or one tip ("one"). */
   private onTip: (id: string, tip: "" | "one") => void;
-  private filter: PickerFilter = { search: "", kind: "", system: "" };
+  private filter: PickerFilter = { ...NO_PICKER_FILTER };
   private offers: Offer[] = [];
 
   constructor(host: HTMLElement, onAdd: (id: string) => void, onRemove: (id: string) => void, onTip: (id: string, tip: "" | "one") => void = () => {}) {
@@ -61,15 +67,15 @@ export class ToolPicker {
         // Back to the search, for the next piece.
         this.find()?.focus();
       }
-      if (act === "tool-kind" || act === "tool-system") {
+      const chipKey = CHIP_ROWS.find((r) => r.act === act)?.key;
+      if (chipKey) {
         e.preventDefault();
-        const key = act === "tool-kind" ? "kind" : "system";
-        this.filter[key] = btn.dataset.value ?? "";
+        this.filter[chipKey] = btn.dataset.value ?? "";
         this.paintOptions();
       }
       if (act === "tool-clear") {
         e.preventDefault();
-        this.filter = { search: "", kind: "", system: "" };
+        this.filter = { ...NO_PICKER_FILTER };
         const find = this.find();
         if (find) find.value = "";
         this.paintOptions();
@@ -155,9 +161,15 @@ export class ToolPicker {
       return [where, half, through].filter(Boolean).join("; ");
     };
     // By kind, then smallest first, as a needle case is laid out; cables by length.
-    const kindAt = (t: Tool) => (KIND_ORDER.indexOf(t.kind) + KIND_ORDER.length + 1) % (KIND_ORDER.length + 1);
+    // A cable by its connector size, then its length.
+    const at = (list: string[], v: string) => (list.indexOf(v) + list.length + 1) % (list.length + 1);
     const bySize = (a: Tool, b: Tool) =>
-      kindAt(a) - kindAt(b) || a.sizeMm - b.sizeMm || a.cableCm - b.cableCm || a.lengthCm - b.lengthCm || describe(a).localeCompare(describe(b));
+      at(KIND_ORDER, a.kind) - at(KIND_ORDER, b.kind) ||
+      a.sizeMm - b.sizeMm ||
+      at(CABLE_SIZE_ORDER, a.cableSize) - at(CABLE_SIZE_ORDER, b.cableSize) ||
+      a.cableCm - b.cableCm ||
+      a.lengthCm - b.lengthCm ||
+      describe(a).localeCompare(describe(b));
     this.offers = [
       ...rest.filter(isFree).sort(bySize).map((t): Offer => ({ tool: t, group: "free", note: noteOf(t, "") })),
       ...rest
@@ -166,8 +178,7 @@ export class ToolPicker {
         .map((t): Offer => ({ tool: t, group: "elsewhere", note: noteOf(t, `on ${projectName(t)}`) })),
     ];
     // A kind or system chosen before and no longer offered: everything again.
-    if (this.filter.kind && !rest.some((t) => t.kind === this.filter.kind)) this.filter.kind = "";
-    if (this.filter.system && !rest.some((t) => systemOf(t) === this.filter.system)) this.filter.system = "";
+    for (const row of CHIP_ROWS) if (this.filter[row.key] && !row.values(rest).includes(this.filter[row.key])) this.filter[row.key] = "";
 
     this.host.innerHTML = `
       ${
@@ -196,8 +207,7 @@ export class ToolPicker {
           ? `<div class="tool-add tool-pick" data-el="tool-add">
               <input type="search" class="tool-find" data-el="tool-find" value="${escapeHtml(this.filter.search)}"
                 placeholder="Search: 4 mm, 80 cm, brand…" aria-label="Search the needles and hooks to add" autocomplete="off" />
-              <div class="tool-chips" data-el="tool-kinds"></div>
-              <div class="tool-chips" data-el="tool-systems"></div>
+              ${CHIP_ROWS.map((r) => `<div class="tool-chips" data-el="${r.act}s"></div>`).join("")}
               <div class="tool-options" data-el="tool-options"></div>
             </div>`
           : `<p class="hint">${tools.length ? (unfit.length ? "Nothing else fits the needles on this project." : "Every needle and hook is already on this project.") : "Needles and hooks are added in the Needles &amp; hooks tab."}</p>`
@@ -217,10 +227,6 @@ export class ToolPicker {
     const list = this.host.querySelector<HTMLElement>('[data-el="tool-options"]');
     if (!list) return;
     const offered = this.offers.map((o) => o.tool);
-    // Kinds there are to choose from, and systems: each only with two or more to choose between.
-    const kinds = KIND_ORDER.filter((k) => offered.some((t) => t.kind === k));
-    const systems = [...new Set(offered.map(systemOf).filter(Boolean))].sort((a, b) => systemShort(a).localeCompare(systemShort(b)));
-    const unsystemed = offered.some((t) => !systemOf(t));
     const chips = (act: string, label: string, values: string[], chosen: string, name: (v: string) => string) =>
       `<span class="tool-chips-label">${label}</span>${["", ...values]
         .map(
@@ -228,13 +234,15 @@ export class ToolPicker {
             `<button type="button" class="tag tool-chip${v === chosen ? " on" : ""}" data-act="${act}" data-value="${escapeHtml(v)}" aria-pressed="${v === chosen}">${escapeHtml(v ? name(v) : "All")}</button>`,
         )
         .join("")}`;
-    const kindRow = this.host.querySelector<HTMLElement>('[data-el="tool-kinds"]')!;
-    kindRow.hidden = kinds.length < 2;
-    kindRow.innerHTML = kinds.length < 2 ? "" : chips("tool-kind", "Kind", kinds, this.filter.kind, kindShort);
-    const systemRow = this.host.querySelector<HTMLElement>('[data-el="tool-systems"]')!;
-    const showSystems = systems.length > 1 || (systems.length === 1 && unsystemed);
-    systemRow.hidden = !showSystems;
-    systemRow.innerHTML = showSystems ? chips("tool-system", "System", systems, this.filter.system, systemShort) : "";
+    // Each row only when it would narrow: two or more values, or one that some tools lack.
+    for (const row of CHIP_ROWS) {
+      const el = this.host.querySelector<HTMLElement>(`[data-el="${row.act}s"]`)!;
+      const values = row.values(offered);
+      const lacking = offered.some((t) => !row.values([t]).length);
+      const show = values.length > 1 || (values.length === 1 && lacking);
+      el.hidden = !show;
+      el.innerHTML = show ? chips(row.act, row.label, values, this.filter[row.key], row.name) : "";
+    }
 
     const shown = this.offers.filter((o) => pickerMatches(o.tool, this.filter));
     const section = (group: Offer["group"], head: string) => {
@@ -248,7 +256,7 @@ export class ToolPicker {
         )
         .join("")}`;
     };
-    const narrowed = !!(this.filter.search.trim() || this.filter.kind || this.filter.system);
+    const narrowed = !!this.filter.search.trim() || CHIP_ROWS.some((r) => this.filter[r.key]);
     list.innerHTML = shown.length
       ? `${section("free", "Free")}${section("elsewhere", "On another project — moves it here")}`
       : `<p class="hint">Nothing matches.</p>`;
@@ -260,6 +268,27 @@ export class ToolPicker {
       );
   }
 }
+
+/** The rows of choices under the search: what each narrows by, the values the tools offered have, and how each is named. */
+const CHIP_ROWS: { act: string; key: Exclude<keyof PickerFilter, "search">; label: string; values: (tools: Tool[]) => string[]; name: (v: string) => string }[] = [
+  { act: "tool-kind", key: "kind", label: "Kind", values: (tools) => KIND_ORDER.filter((k) => tools.some((t) => t.kind === k)), name: kindShort },
+  {
+    act: "tool-system",
+    key: "system",
+    label: "System",
+    values: (tools) => [...new Set(tools.map(systemOf).filter(Boolean))].sort((a, b) => systemShort(a).localeCompare(systemShort(b))),
+    name: systemShort,
+  },
+  { act: "tool-connector", key: "cableSize", label: "Connector", values: (tools) => CABLE_SIZE_ORDER.filter((c) => tools.some((t) => t.cableSize === c)), name: cableSizeLabel },
+  {
+    act: "tool-length",
+    key: "length",
+    label: "Cable",
+    values: (tools) =>
+      [...new Set(tools.map(cableLength).filter((cm) => cm > 0))].sort((a, b) => a - b).map((cm) => String(Math.round(cm * 100) / 100)),
+    name: lengthLabel,
+  },
+];
 
 function escapeHtml(v: string): string {
   return v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
