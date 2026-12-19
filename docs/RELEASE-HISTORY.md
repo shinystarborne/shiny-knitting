@@ -4,6 +4,8 @@
 
 The betas after [1.1.0](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.1.0), newest first.
 
+- **[v1.2.0-beta.7](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.2.0-beta.7)** —
+  yarns held together: a row for each yarn, or one yarn held several times.
 - **[v1.2.0-beta.6](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.2.0-beta.6)** —
   the card's choices scroll clear of its buttons; a saved card named with one .png.
 - **[v1.2.0-beta.5](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.2.0-beta.5)** —
