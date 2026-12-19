@@ -4,6 +4,8 @@
 
 The betas after [1.1.0](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.1.0), newest first.
 
+- **[v1.2.0-beta.11](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.2.0-beta.11)** —
+  a hat calculator: the cast-on from the head and the gauge, in stocking stitch or a rib, and the crowns that count has, drawn to choose from.
 - **[v1.2.0-beta.10](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.2.0-beta.10)** —
   picture in picture counts with the counter's own keys and says when it last counted; opening it from another project works.
 - **[v1.2.0-beta.9](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.2.0-beta.9)** —
