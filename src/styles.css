@@ -2227,6 +2227,8 @@ button.link:hover { color: var(--bad-text); text-decoration-color: currentColor;
 .tool-add button.tool-option:focus-visible { background: var(--bg-raised); border-color: var(--border); outline: none; }
 .tool-option small { color: var(--text-dim); font-size: 11px; }
 .tool-count { margin: 0; }
+/* The needle sizes looked for, from the pattern and the yarn. */
+.needle-ideas { margin: 2px 0 6px; }
 .tool-count .link { font-size: 12px; padding: 0; }
 
 /* A field you can type in or pick from: the ▾ sits inside the field's right

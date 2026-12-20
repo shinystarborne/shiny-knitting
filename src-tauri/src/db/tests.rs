@@ -2574,6 +2574,81 @@ fn two_projects_from_one_pattern_each_count_their_own_rows() {
 }
 
 #[test]
+fn a_project_without_a_pattern_counts_its_rows_and_keeps_them_when_one_is_put_on() {
+    let conn = test_db();
+    let hat = project(&conn, "Hat", None);
+    // Counted without a pattern: its own total and counters.
+    assert_eq!(count_rows(&conn, "", &hat.id, 5).unwrap().total_rows, 5);
+    let brim = add_counter(&conn, "", &hat.id, &CounterInput { name: "Brim".into(), target: 20, enabled: true, excluded_from_total: false }).unwrap();
+    count_rows(&conn, "", &hat.id, 2).unwrap();
+    assert_eq!((get_progress(&conn, "", &hat.id).unwrap().total_rows, list_counters(&conn, "", &hat.id).unwrap()[0].current), (7, 2));
+    let other = project(&conn, "Scarf", None);
+    assert_eq!(get_progress(&conn, "", &other.id).unwrap().total_rows, 0, "each project without a pattern counts its own");
+    assert!(count_rows(&conn, "", "", 1).is_err(), "no pattern and no project: nothing to count for");
+    assert!(add_counter(&conn, "no-such-pattern", "", &CounterInput { name: "X".into(), target: 0, enabled: true, excluded_from_total: false }).is_err(), "only a pattern there is");
+
+    // A pattern put on: the count goes on with it, and the pattern's counters come after, from nothing.
+    let p = sample(&conn, "Beanie", "A", "in-progress", &[]);
+    enabled_counter(&conn, &p.id, "Crown", 0);
+    enabled_counter(&conn, &p.id, "Brim", 0);
+    count_rows(&conn, &p.id, "", 30).unwrap();
+    let on = crate::models::ProjectInput { name: "Hat".into(), pattern_id: Some(p.id.clone()), ..Default::default() };
+    update_project(&conn, &hat.id, &on).unwrap();
+    let counters = list_counters(&conn, &p.id, &hat.id).unwrap();
+    assert_eq!(get_progress(&conn, &p.id, &hat.id).unwrap().total_rows, 7, "the rows knitted, not the pattern's 30");
+    assert_eq!(counters.iter().map(|c| (c.name.as_str(), c.current)).collect::<Vec<_>>(), vec![("Brim", 2), ("Crown", 0)], "its own Brim kept, the pattern's Crown added");
+    assert_eq!(counters[0].id, brim.id);
+    assert_eq!(get_progress(&conn, "", &hat.id).unwrap().total_rows, 0, "nothing left behind");
+    assert!(list_counters(&conn, "", &hat.id).unwrap().is_empty());
+
+    // Taken off again: back with the project.
+    count_rows(&conn, &p.id, &hat.id, 1).unwrap();
+    update_project(&conn, &hat.id, &crate::models::ProjectInput { name: "Hat".into(), ..Default::default() }).unwrap();
+    assert_eq!(get_progress(&conn, "", &hat.id).unwrap().total_rows, 8);
+    assert_eq!(list_counters(&conn, "", &hat.id).unwrap().len(), 2);
+
+    // The pattern deleted: a project knitted from it keeps what it counted.
+    update_project(&conn, &hat.id, &on).unwrap();
+    assert_eq!(get_progress(&conn, &p.id, &hat.id).unwrap().total_rows, 8);
+    delete_pattern(&conn, &p.id).unwrap();
+    assert_eq!(get_project(&conn, &hat.id).unwrap().pattern_id, None);
+    assert_eq!(get_progress(&conn, "", &hat.id).unwrap().total_rows, 8);
+    assert_eq!(conn.query_row("SELECT COUNT(*) FROM counters WHERE pattern_id = ?1", params![p.id], |r| r.get::<_, i64>(0)).unwrap(), 0, "the pattern's own counters go with it");
+}
+
+#[test]
+fn counters_made_with_a_key_to_patterns_are_made_again_without_one_rows_kept() {
+    let conn = test_db();
+    let p = sample(&conn, "Raglan", "A", "in-progress", &[]);
+    let hat = project(&conn, "Hat", Some(&p.id));
+    conn.execute_batch(
+        "DROP TABLE counters; DROP TABLE project_progress;
+         CREATE TABLE counters (id TEXT PRIMARY KEY, pattern_id TEXT NOT NULL REFERENCES patterns(id) ON DELETE CASCADE, name TEXT NOT NULL,
+             target INTEGER NOT NULL DEFAULT 0, current INTEGER NOT NULL DEFAULT 0, enabled INTEGER NOT NULL DEFAULT 0,
+             excluded_from_total INTEGER NOT NULL DEFAULT 0, position INTEGER NOT NULL DEFAULT 0,
+             hotkey TEXT NOT NULL DEFAULT '', project_id TEXT NOT NULL DEFAULT '');
+         CREATE TABLE project_progress (project_id TEXT NOT NULL, pattern_id TEXT NOT NULL REFERENCES patterns(id) ON DELETE CASCADE,
+             total_rows INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0, took_counts INTEGER NOT NULL DEFAULT 0,
+             PRIMARY KEY (project_id, pattern_id));",
+    )
+    .unwrap();
+    conn.execute("INSERT INTO counters (id, pattern_id, name, current, enabled, hotkey, project_id) VALUES ('c1', ?1, 'Sleeve', 4, 1, 'KeyS', ?2)", params![p.id, hat.id]).unwrap();
+    conn.execute("INSERT INTO project_progress (project_id, pattern_id, total_rows, took_counts) VALUES (?1, ?2, 9, 1)", params![hat.id, p.id]).unwrap();
+    assert!(count_rows(&conn, "", &hat.id, 1).is_err(), "the old tables refuse a count without a pattern");
+
+    migrate::migrate(&conn).unwrap();
+    let keys: i64 = conn.query_row("SELECT COUNT(*) FROM pragma_foreign_key_list('counters')", [], |r| r.get(0)).unwrap();
+    assert_eq!(keys, 0);
+    let c = &list_counters(&conn, &p.id, &hat.id).unwrap()[0];
+    assert_eq!((c.id.as_str(), c.name.as_str(), c.current, c.hotkey.as_str()), ("c1", "Sleeve", 4, "KeyS"));
+    assert_eq!(get_progress(&conn, &p.id, &hat.id).unwrap().total_rows, 9);
+    let other = project(&conn, "Socks", None);
+    assert_eq!(count_rows(&conn, "", &other.id, 3).unwrap().total_rows, 3, "now a project without a pattern counts");
+    migrate::migrate(&conn).unwrap();
+    assert_eq!(get_progress(&conn, "", &other.id).unwrap().total_rows, 3, "made again once, not each launch");
+}
+
+#[test]
 fn the_gallery_is_every_finished_projects_photos() {
     let conn = test_db();
     let hat = project(&conn, "Hat", None);

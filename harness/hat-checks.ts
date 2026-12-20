@@ -10,6 +10,7 @@
  * Run with the harness open:
  *   window.__hatChecks()
  */
+import { keep } from "./keep";
 import { crownSteps, gatherCrown, hat, hatHeight, hatSteps, ribCrown, wedgeCrown, wedgeSections, type HatInput, type HatResult } from "../src/views/hat";
 
 interface CheckResult {
@@ -110,6 +111,7 @@ export async function verifyHats() {
   const chosen = () => view()?.querySelector<HTMLElement>(".hat-crown.on")?.dataset.crown ?? "";
   const dialog = () => document.querySelector<HTMLElement>(".dialog-card");
   const before = { people: JSON.parse(JSON.stringify(store.people)), sets: JSON.parse(JSON.stringify(store.measurementSets)), unit: store.measureUnit };
+  const restore = keep(["projects", "boardItems", "projectLog", "projectTools", "projectYarns"]);
   store.measureUnit = "cm";
 
   try {
@@ -170,6 +172,25 @@ export async function verifyHats() {
     dialog()!.querySelector<HTMLElement>("button.primary")!.click();
     await waitFor(() => store.measurementSets.some((s) => s.personId === robin.id && s.values.head === 57), "kept");
     check(results, "…dated today", true);
+
+    // A new project for the hat: the project dialog, named after it; made, the steps go on its board.
+    const live = store as unknown as { projects: { id: string; name: string }[]; boardItems: { boardId: string; kind: string; data: { title?: string } }[] };
+    const saveTo = field("saveTo")!;
+    check(results, "the save list offers a new project, last", saveTo.options[saveTo.options.length - 1]?.value === "new-project" && /A new project/.test(saveTo.options[saveTo.options.length - 1]?.textContent ?? ""));
+    type("saveTo", "new-project");
+    view()!.querySelector<HTMLElement>('[data-act="save"]')!.click();
+    const projectForm = () => document.querySelector<HTMLElement>(".modal-backdrop:not(.hidden) .project-form");
+    await waitFor(() => !!projectForm(), "the project dialog");
+    const named = projectForm()!.querySelector<HTMLInputElement>('[data-f="name"]')!.value;
+    check(results, "…the project dialog, named after the hat", /^Hat for Robin, /.test(named), named);
+    const [projectsBefore, itemsBefore] = [live.projects.length, live.boardItems.length];
+    projectForm()!.querySelector<HTMLElement>('[data-act="save"]')!.click();
+    await waitFor(() => live.projects.length === projectsBefore + 1 && live.boardItems.length === itemsBefore + 1 && !projectForm(), "the project and its board");
+    const made = live.projects[live.projects.length - 1];
+    const item = live.boardItems[live.boardItems.length - 1];
+    check(results, "…made, the hat's steps are on its board as a checklist", made.name === named && item.boardId === made.id && item.kind === "steps" && /^Hat for Robin/.test(item.data.title ?? ""), JSON.stringify(item).slice(0, 200));
+    await waitFor(() => /Saved to Hat for Robin/.test(view()?.querySelector('[data-el="saved"]')?.textContent ?? ""), "said", 3000).catch(() => {});
+    check(results, "…said, and the list has the new project chosen", /Saved to Hat for Robin/.test(view()?.querySelector('[data-el="saved"]')?.textContent ?? "") && field("saveTo")?.value === made.id, `${view()?.querySelector('[data-el="saved"]')?.textContent} ${field("saveTo")?.value}`);
   } catch (err) {
     check(results, "the suite ran to completion", false, String((err as Error)?.message ?? err));
   } finally {
@@ -178,6 +199,7 @@ export async function verifyHats() {
     store.people = before.people;
     store.measurementSets = before.sets;
     store.measureUnit = before.unit;
+    restore();
     tab("patterns");
   }
 

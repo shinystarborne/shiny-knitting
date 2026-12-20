@@ -45,6 +45,7 @@ pub(super) const STEPS: &[(&str, fn(&Connection) -> AppResult<()>)] = &[
     ("highlight_off_once", highlight_off_once),
     ("lot_bought_grams", lot_bought_grams),
     ("pattern_yarn_needs", pattern_yarn_needs),
+    ("counters_without_pattern", counters_without_pattern),
 ];
 
 /// Each step in a transaction of its own: one that fails partway (a disk
@@ -138,7 +139,9 @@ fn create_tables(conn: &Connection) -> AppResult<()> {
         -- means both need to advance from the same rows.
         CREATE TABLE IF NOT EXISTS counters (
             id                   TEXT PRIMARY KEY,
-            pattern_id           TEXT NOT NULL REFERENCES patterns(id) ON DELETE CASCADE,
+            -- "" for a project's counter when the project has no pattern; so no
+            -- foreign key: delete_pattern removes a pattern's counters itself.
+            pattern_id           TEXT NOT NULL,
             name                 TEXT NOT NULL,
             target               INTEGER NOT NULL DEFAULT 0,
             current              INTEGER NOT NULL DEFAULT 0,
@@ -159,7 +162,8 @@ fn create_tables(conn: &Connection) -> AppResult<()> {
         -- pattern's own is in progress.
         CREATE TABLE IF NOT EXISTS project_progress (
             project_id  TEXT NOT NULL,
-            pattern_id  TEXT NOT NULL REFERENCES patterns(id) ON DELETE CASCADE,
+            -- "" for a project without a pattern, as in counters.
+            pattern_id  TEXT NOT NULL,
             total_rows  INTEGER NOT NULL DEFAULT 0,
             updated_at  INTEGER NOT NULL DEFAULT 0,
             -- The one project that took the pattern's counts, when its counter was made.
@@ -904,6 +908,56 @@ fn prices(conn: &Connection) -> AppResult<()> {
 fn pattern_yarn_needs(conn: &Connection) -> AppResult<()> {
     // JSON (models::YarnNeeds), or "" when not read.
     add_column(conn, "patterns", "yarn_needs", "TEXT NOT NULL DEFAULT ''")?;
+    Ok(())
+}
+
+/// A project without a pattern counts rows too: its counters and total are
+/// kept with an empty pattern. The tables made before had a foreign key to
+/// patterns, which an empty pattern fails, so they are made again without it,
+/// every row kept. Done once: a table with no foreign key left is skipped.
+fn counters_without_pattern(conn: &Connection) -> AppResult<()> {
+    let keyed = |table: &str| -> AppResult<bool> {
+        // Table names are literals from this function, never user input.
+        let n: i64 = conn.query_row(&format!("SELECT COUNT(*) FROM pragma_foreign_key_list('{table}')"), [], |r| r.get(0))?;
+        Ok(n > 0)
+    };
+    if keyed("counters")? {
+        conn.execute_batch(
+            "CREATE TABLE counters_unkeyed (
+                 id                   TEXT PRIMARY KEY,
+                 pattern_id           TEXT NOT NULL,
+                 name                 TEXT NOT NULL,
+                 target               INTEGER NOT NULL DEFAULT 0,
+                 current              INTEGER NOT NULL DEFAULT 0,
+                 enabled              INTEGER NOT NULL DEFAULT 0,
+                 excluded_from_total  INTEGER NOT NULL DEFAULT 0,
+                 position             INTEGER NOT NULL DEFAULT 0,
+                 hotkey               TEXT NOT NULL DEFAULT '',
+                 project_id           TEXT NOT NULL DEFAULT ''
+             );
+             INSERT INTO counters_unkeyed (id, pattern_id, name, target, current, enabled, excluded_from_total, position, hotkey, project_id)
+                 SELECT id, pattern_id, name, target, current, enabled, excluded_from_total, position, hotkey, project_id FROM counters;
+             DROP TABLE counters;
+             ALTER TABLE counters_unkeyed RENAME TO counters;
+             CREATE INDEX IF NOT EXISTS idx_counters_pattern ON counters(pattern_id);",
+        )?;
+    }
+    if keyed("project_progress")? {
+        conn.execute_batch(
+            "CREATE TABLE project_progress_unkeyed (
+                 project_id  TEXT NOT NULL,
+                 pattern_id  TEXT NOT NULL,
+                 total_rows  INTEGER NOT NULL DEFAULT 0,
+                 updated_at  INTEGER NOT NULL DEFAULT 0,
+                 took_counts INTEGER NOT NULL DEFAULT 0,
+                 PRIMARY KEY (project_id, pattern_id)
+             );
+             INSERT INTO project_progress_unkeyed (project_id, pattern_id, total_rows, updated_at, took_counts)
+                 SELECT project_id, pattern_id, total_rows, updated_at, took_counts FROM project_progress;
+             DROP TABLE project_progress;
+             ALTER TABLE project_progress_unkeyed RENAME TO project_progress;",
+        )?;
+    }
     Ok(())
 }
 

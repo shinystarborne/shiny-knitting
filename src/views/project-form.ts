@@ -1,6 +1,7 @@
 import { api, isLive, isRecord, projectStatusLabel, type Pattern, type Project, type ProjectInput, type Tool, type Yarn } from "../api";
-import { askYesNo } from "../dialogs";
+import { askYesNo, say } from "../dialogs";
 import { clickedOn, closeOnDispose, closestEl } from "../dom";
+import { needleSources } from "./needle-ideas";
 import { mountPatternPicker } from "./pattern-picker";
 import { describe, tipLabel } from "./tool-filter";
 import { ToolPicker } from "./tool-picker";
@@ -22,6 +23,8 @@ export interface ProjectPreset {
   name?: string;
   /** Started from a masterclass: knitted along with it. */
   masterclassId?: string;
+  /** Done once a new project is made, before the form closes: a calculator puts its plan on the board. */
+  then?: (made: Project) => Promise<void>;
 }
 
 /**
@@ -193,7 +196,6 @@ export class ProjectForm {
         this.renderYarns();
       });
       this.ideas.setPattern(this.patterns.find((p) => p.id === patternId) ?? null, e?.size ?? "");
-      this.renderTools();
       this.renderYarns();
     }
   }
@@ -215,12 +217,18 @@ export class ProjectForm {
       const uses = t.uses.filter((u) => u.projectId !== id);
       return { ...t, uses, projectId: uses[0]?.projectId ?? null, projectName: uses[0]?.projectName ?? "" };
     });
+    // The sizes to look for: the pattern's, then the chosen yarn's.
+    const pattern = this.patterns.find((p) => p.id === this.value("pattern")) ?? null;
+    const yarns = this.chosenYarns.map((c) => this.yarns.find((y) => y.id === c.yarnId)).filter((y): y is Yarn => !!y);
+    this.toolPicker?.suggest(needleSources(pattern, yarns));
     this.toolPicker?.render(view, this.chosenTools, "None chosen.", this.chosenTips);
   }
 
   private renderYarns(): void {
     this.yarnPicker?.render(this.yarns, this.chosenYarns, this.editing?.name ?? "");
     this.ideas?.update(this.yarns, this.chosenYarns);
+    // The yarn changes the needle sizes to look for.
+    this.renderTools();
   }
 
   /** A finished project's record: what it used, and what was left. */
@@ -247,6 +255,7 @@ export class ProjectForm {
       const name = this.root.querySelector<HTMLInputElement>('[data-f="name"]');
       if (name) name.placeholder = this.namePlaceholder(this.value("pattern") || null);
       this.ideas?.setPattern(this.patterns.find((p) => p.id === this.value("pattern")) ?? null, this.editing?.size ?? "");
+      this.renderTools();
     }
   };
 
@@ -302,6 +311,14 @@ export class ProjectForm {
       // The size chosen for the pattern's amounts is the size knitted.
       const size = this.ideas?.size();
       if (size && size !== saved.size) saved = await api.setProjectSize(saved.id, size);
+      // Once only: a Save again after something failed changes the project, not its board.
+      const then = this.preset.then;
+      this.preset = { ...this.preset, then: undefined };
+      if (then) {
+        await then(saved).catch((err) => {
+          void say(`The project was made; the plan could not be put on its board (${err instanceof Error ? err.message : String(err)}).`, "Project");
+        });
+      }
       this.close();
       this.hooks.onDone(saved);
       return saved;

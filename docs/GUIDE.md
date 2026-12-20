@@ -188,7 +188,16 @@ length (`4` finds 4 mm needles, `4 80` a 4 mm needle on an 80 cm cable), and a
 word finds a brand or a kind. **Kind**, **System**, **Connector** (mini,
 small, large) and **Cable** (its length) narrow the list further: choose
 ChiaoGoo / Lotus and only ChiaoGoo tips and the cables that fit them are left;
-add Small and 80 cm and it is the one cable wanted. Click a needle, or press `Enter` on it, to add it. A yarn bought in more than one dye lot asks which lot, since that is the
+add Small and 80 cm and it is the one cable wanted. Click a needle, or press `Enter` on it, to add it.
+
+**Needle sizes for the pattern and the yarn.** Above the search, the form says
+which sizes to look for, and lists the free needles of those sizes first,
+under **Free in these sizes**: the pattern's own needle size, each chosen
+yarn's ball band (or, when the band gives none, the usual sizes for its
+weight: 3.75–4.5 mm for DK), and with neither, the usual sizes for the
+pattern's yarn weight. A mohair held with another yarn is knitted on the other
+yarn's needles, so only that yarn's sizes count. When none of the sizes is
+free, it says so. Hooks, cables and adapters are not put first. A yarn bought in more than one dye lot asks which lot, since that is the
 one knitted from and the one its leftover goes back to. Left without a name, a
 project takes its pattern's.
 
@@ -259,7 +268,10 @@ counters, their names and targets; the first project on the needles to count
 takes the pattern's counts as they were, and any other starts from nothing.
 The count keys (J and K unless you chose others) and each counter's own key
 work anywhere on the page except while typing, in the pattern beside the board
-too.
+too. A project without a pattern counts too, with a counter of its own. When a
+pattern is chosen for it later, what was counted goes on with that pattern
+(and its counters are added); taken off, or the pattern deleted, the count
+stays with the project.
 
 **Saved as you go.** The name and notes save a moment after typing stops, and
 a note on the board does too, so opening another tab straight away loses
@@ -478,6 +490,9 @@ typed in.
   chart repeats up the work; a yoke's is knitted once.
 
 **Copy** takes the result as text; **Save** puts it on a project's board.
+**A new project…**, last in the list, opens the dialog to start one, named
+after the result ("Hat for Robin, 20 December 2026"); once it is saved, the
+steps go on its board.
 
 ### Crochet diagrams
 

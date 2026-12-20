@@ -133,7 +133,7 @@ export interface BoardHooks {
   openChart?(id: string): void;
   /** Opens a calculator, its result to be saved to this board. */
   openCalculator?(calc: string): void;
-  /** The project's row counter, to show on its card; null while it has no pattern to count. */
+  /** The project's row counter, to show on its card; null till it is made. */
   counter?(): HTMLElement | null;
   /** Keeps the counter in the page while no card shows it, so it still counts and tells the page. */
   parkCounter?(host: HTMLElement): void;
@@ -164,7 +164,7 @@ const TOOLBAR: { kind: BoardKind; html: string; tabs?: Tab[] }[] = [
   { kind: "video", html: `<button data-add="video" title="A video from Masterclasses">🎬<span>Video</span></button>`, tabs: ["masterclasses"] },
   { kind: "chart", html: `<button data-add="chart" title="A chart drawn in Constructors, or a chart picture from Charts">▦<span>Chart</span></button>`, tabs: ["calculators", "charts"] },
   { kind: "sheet", html: `<button data-add="sheet" title="A page from Cheatsheets">📋<span>Cheatsheet</span></button>`, tabs: ["cheatsheets"] },
-  { kind: "counter", html: `<button data-add="counter" title="The row counter for the project's pattern">🔢<span>Counter</span></button>` },
+  { kind: "counter", html: `<button data-add="counter" title="The project's row counter">🔢<span>Counter</span></button>` },
   { kind: "timer", html: `<button data-add="timer" title="The knitting timer; can start when a row is counted">⏱<span>Timer</span></button>` },
   { kind: "calc", html: `<button data-add="calc" title="A calculator: + − × ÷">🧮<span>Calculator</span></button>` },
 ];
@@ -1085,7 +1085,7 @@ export class Board {
       // Picked, so the keyboard's figures go to it at once.
       if (item) this.root.focus({ preventScroll: true });
     } else if (kind === "counter") {
-      if (!this.hooks.counter?.()) return void (await say("The counter counts rows of the project's pattern. Choose a pattern first, in the side panel.", "Counter"));
+      if (!this.hooks.counter?.()) return void (await say("The counter is not ready yet. Try again in a moment.", "Counter"));
       // One counter, as one timer.
       const there = this.items.find((i) => i.kind === "counter");
       if (there) {

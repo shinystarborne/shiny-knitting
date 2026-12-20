@@ -105,7 +105,7 @@ function pipStatus() {
   }
   const listening = !!pip?.open && !pip.paused;
   const taken = listening ? keys.filter((k) => (window.__pipTaken ?? []).includes(k.code)).map((k) => k.id) : [];
-  return { keys, open: !!pip?.open, listening, taken, unknown };
+  return { keys, open: !!pip?.open, listening, taken, unknown, patternId: pip?.open ? pip.patternId : "", projectId: pip?.open ? (pip.projectId ?? "") : "" };
 }
 
 /** update_project's changes, which syncLinks can refuse part way; see update_project. */
@@ -113,6 +113,9 @@ function changeProject(pr, id, input) {
   pr.name = projectName(input);
   if (pr.status === "active" && (input.patternId || null) !== pr.patternId) inProgress(input.patternId);
   if ((input.patternId || null) !== pr.patternId) {
+    // As db::update_project: a count without a pattern goes on with the one put on, and back.
+    const [from, to] = [pr.patternId || "", input.patternId || ""];
+    if (!from || !to) carryCounts(id, from, to);
     const title = store.patterns.find((p) => p.id === input.patternId)?.title;
     logMilestone(id, title ? `Pattern: ${title}` : "No pattern now");
   }
@@ -1238,10 +1241,36 @@ function ensureProjectCounter(patternId, projectId) {
   const project = store.projects.find((p) => p.id === projectId);
   if (!project) throw new Error("This project no longer exists.");
   // Only one on the needles takes the pattern's counts.
-  const first = isLive(project.status) && ![...store.progress.entries()].some(([k, v]) => k.endsWith(`|${patternId}`) && v.tookCounts);
+  // A project without a pattern starts from nothing.
+  const first = !!patternId && isLive(project.status) && ![...store.progress.entries()].some(([k, v]) => k.endsWith(`|${patternId}`) && v.tookCounts);
   for (const c of scopedCounters(patternId, "")) store.counters.push({ ...clone(c), id: `c${store.nextId++}`, projectId, current: first ? c.current : 0 });
   const own = store.progress.get(patternId);
   store.progress.set(progressKey(patternId, projectId), { patternId, totalRows: first && own ? own.totalRows : 0, updatedAt: Date.now(), tookCounts: first });
+}
+
+/** As db::carry_counts: a project's count moves from one pattern ("" for none) to another, unless it counts there already. */
+function carryCounts(projectId, from, to) {
+  const fromKey = progressKey(from, projectId);
+  const toKey = progressKey(to, projectId);
+  // Counted there: a total or counters; one only looked at has neither, and is replaced.
+  const counted = (store.progress.get(toKey)?.totalRows ?? 0) > 0 || store.counters.some((c) => c.patternId === to && c.projectId === projectId);
+  if (!projectId || from === to || !store.progress.has(fromKey) || counted) return;
+  for (const c of store.counters) if (c.patternId === from && c.projectId === projectId) c.patternId = to;
+  store.progress.set(toKey, { ...store.progress.get(fromKey), patternId: to, tookCounts: false });
+  store.progress.delete(fromKey);
+  if (!to) return;
+  const have = scopedCounters(to, projectId).map((c) => c.name);
+  let next = scopedCounters(to, projectId).reduce((m, c) => Math.max(m, c.position + 1), 0);
+  for (const c of scopedCounters(to, "").filter((c) => !have.includes(c.name))) {
+    store.counters.push({ ...clone(c), id: `c${store.nextId++}`, projectId, current: 0, hotkey: "", position: next++ });
+  }
+}
+
+/** As db::delete_pattern: its projects keep their counts, as projects without a pattern; its own go. */
+function dropPatternCounts(id) {
+  for (const key of [...store.progress.keys()]) if (key.endsWith(`|${id}`)) carryCounts(key.split("|")[0], id, "");
+  store.counters = store.counters.filter((c) => c.patternId !== id);
+  for (const key of [...store.progress.keys()]) if (key === id || key.endsWith(`|${id}`)) store.progress.delete(key);
 }
 
 function progressOf(patternId, projectId) {
@@ -1510,12 +1539,16 @@ const handlers = {
   },
   list_removed_patterns: () => clone([...(store.bin ?? [])].sort((a, b) => b.removedAt - a.removedAt)),
   empty_bin: () => {
-    for (const p of store.bin ?? []) for (const pr of store.projects) if (pr.patternId === p.id) pr.patternId = null;
+    for (const p of store.bin ?? []) {
+      dropPatternCounts(p.id);
+      for (const pr of store.projects) if (pr.patternId === p.id) pr.patternId = null;
+    }
     store.bin = [];
   },
   delete_pattern: ({ id }) => {
     store.bin = (store.bin ?? []).filter((p) => p.id !== id);
     store.patterns = store.patterns.filter((p) => p.id !== id);
+    dropPatternCounts(id);
     // ON DELETE SET NULL: its projects stay, without a pattern.
     for (const pr of store.projects) if (pr.patternId === id) pr.patternId = null;
   },
@@ -1613,7 +1646,8 @@ const handlers = {
   // The picture-in-picture counter: no window here, only what was asked for.
   // `relistens` counts the times its keys were taken anew.
   open_counter_pip: ({ patternId, projectId, bounds }) => {
-    if (!store.patterns.some((p) => p.id === patternId)) throw new Error("That pattern is not in the library.");
+    // A project without a pattern counts with an empty pattern.
+    if (patternId ? !store.patterns.some((p) => p.id === patternId) : !projectId) throw new Error("That counter no longer exists.");
     store.pip = { open: true, paused: false, patternId, projectId: projectId ?? null, bounds: bounds ?? null, relistens: 0 };
     return pipStatus();
   },

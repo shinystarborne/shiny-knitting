@@ -600,8 +600,22 @@ pub fn removed_before(conn: &Connection, before: i64) -> AppResult<Vec<String>> 
 }
 
 pub fn delete_pattern(conn: &Connection, id: &str) -> AppResult<()> {
-    // Child rows go with it via ON DELETE CASCADE.
-    conn.execute("DELETE FROM patterns WHERE id = ?1", params![id])?;
+    let tx = conn.unchecked_transaction()?;
+    // A project knitted from it keeps what it counted: it is now a project
+    // without a pattern, and its counter goes on as one.
+    let projects: Vec<String> = tx
+        .prepare("SELECT project_id FROM project_progress WHERE pattern_id = ?1")?
+        .query_map(params![id], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    for project in projects {
+        carry_counts(&tx, &project, id, "")?;
+    }
+    // Counters keep no foreign key (a project's may have no pattern), so the
+    // pattern's own go here; every other child row goes via ON DELETE CASCADE.
+    tx.execute("DELETE FROM counters WHERE pattern_id = ?1", params![id])?;
+    tx.execute("DELETE FROM project_progress WHERE pattern_id = ?1", params![id])?;
+    tx.execute("DELETE FROM patterns WHERE id = ?1", params![id])?;
+    tx.commit()?;
     Ok(())
 }
 
@@ -895,6 +909,14 @@ pub fn add_counter(
     input: &CounterInput,
 ) -> AppResult<Counter> {
     ensure_project_counter(conn, pattern_id, project_id)?;
+    if project_id.is_empty() {
+        // The pattern's own: there has to be the pattern. Counters keep no
+        // foreign key to it, so this is what stops one made for nothing.
+        let there: Option<i64> = conn.query_row("SELECT 1 FROM patterns WHERE id = ?1", params![pattern_id], |r| r.get(0)).optional()?;
+        if there.is_none() {
+            return Err(AppError::NotFound("That pattern no longer exists.".to_string()));
+        }
+    }
     let id = uuid::Uuid::new_v4().to_string();
     let position: i64 = conn.query_row(
         "SELECT COALESCE(MAX(position), -1) + 1 FROM counters WHERE pattern_id = ?1 AND project_id = ?2",
@@ -1136,8 +1158,17 @@ fn ensure_project_counter(conn: &Connection, pattern_id: &str, project_id: &str)
     let Some(status) = status else {
         return Err(AppError::NotFound("This project no longer exists.".to_string()));
     };
+    if !pattern_id.is_empty() {
+        let there: Option<i64> = conn.query_row("SELECT 1 FROM patterns WHERE id = ?1", params![pattern_id], |r| r.get(0)).optional()?;
+        if there.is_none() {
+            return Err(AppError::NotFound("That pattern no longer exists.".to_string()));
+        }
+    }
     let tx = conn.unchecked_transaction()?;
-    let first: bool = is_live(&status)
+    // A project without a pattern (`pattern_id` empty) starts from nothing:
+    // there are no pattern's counts to take.
+    let first: bool = !pattern_id.is_empty()
+        && is_live(&status)
         && tx.query_row("SELECT NOT EXISTS (SELECT 1 FROM project_progress WHERE pattern_id = ?1 AND took_counts = 1)", params![pattern_id], |r| r.get(0))?;
     let own: Vec<Counter> = {
         let mut stmt = tx.prepare("SELECT * FROM counters WHERE pattern_id = ?1 AND project_id = '' ORDER BY position ASC, rowid ASC")?;
@@ -1168,6 +1199,69 @@ fn ensure_project_counter(conn: &Connection, pattern_id: &str, project_id: &str)
         params![project_id, pattern_id, total, now_ms(), first],
     )?;
     tx.commit()?;
+    Ok(())
+}
+
+/// A project's count moves with it from one pattern to another, when the
+/// pattern is put on a project knitted without one ("" to a pattern), taken
+/// off it or deleted (a pattern to ""): the rows were knitted whatever the
+/// project is knitted from. Nothing moves when the project already counts for
+/// the other (taken off and put back), so no count is ever lost or merged.
+/// Moved to a pattern, the pattern's own counters are added after, as
+/// it would have started with, from nothing.
+pub(crate) fn carry_counts(conn: &Connection, project_id: &str, from: &str, to: &str) -> AppResult<()> {
+    // Counted there: a total, or counters. A counter only looked at (made
+    // empty when a page or the picture in picture asked for it) has neither.
+    let counted = |pattern: &str| -> AppResult<bool> {
+        Ok(conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM project_progress WHERE project_id = ?1 AND pattern_id = ?2 AND total_rows > 0)
+                 OR EXISTS (SELECT 1 FROM counters WHERE project_id = ?1 AND pattern_id = ?2)",
+            params![project_id, pattern],
+            |r| r.get(0),
+        )?)
+    };
+    let made = |pattern: &str| -> AppResult<bool> {
+        Ok(conn
+            .query_row("SELECT 1 FROM project_progress WHERE project_id = ?1 AND pattern_id = ?2", params![project_id, pattern], |r| r.get::<_, i64>(0))
+            .optional()?
+            .is_some())
+    };
+    if project_id.is_empty() || from == to || !made(from)? || counted(to)? {
+        return Ok(());
+    }
+    conn.execute("DELETE FROM project_progress WHERE project_id = ?1 AND pattern_id = ?2", params![project_id, to])?;
+    conn.execute(
+        "UPDATE counters SET pattern_id = ?3 WHERE project_id = ?1 AND pattern_id = ?2",
+        params![project_id, from, to],
+    )?;
+    conn.execute(
+        "UPDATE project_progress SET pattern_id = ?3, took_counts = 0 WHERE project_id = ?1 AND pattern_id = ?2",
+        params![project_id, from, to],
+    )?;
+    if to.is_empty() {
+        return Ok(());
+    }
+    let have: Vec<String> = conn
+        .prepare("SELECT name FROM counters WHERE project_id = ?1 AND pattern_id = ?2")?
+        .query_map(params![project_id, to], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    let mut next: i64 = conn.query_row(
+        "SELECT COALESCE(MAX(position), -1) + 1 FROM counters WHERE project_id = ?1 AND pattern_id = ?2",
+        params![project_id, to],
+        |r| r.get(0),
+    )?;
+    let own: Vec<Counter> = conn
+        .prepare("SELECT * FROM counters WHERE pattern_id = ?1 AND project_id = '' ORDER BY position ASC, rowid ASC")?
+        .query_map(params![to], row_to_counter)?
+        .collect::<Result<_, _>>()?;
+    for c in own.into_iter().filter(|c| !have.contains(&c.name)) {
+        conn.execute(
+            "INSERT INTO counters (id, pattern_id, project_id, name, target, current, enabled, excluded_from_total, position, hotkey)
+             VALUES (?1,?2,?3,?4,?5,0,?6,?7,?8,'')",
+            params![uuid::Uuid::new_v4().to_string(), to, project_id, c.name, c.target, c.enabled as i64, c.excluded_from_total as i64, next],
+        )?;
+        next += 1;
+    }
     Ok(())
 }
 
@@ -2357,6 +2451,12 @@ pub fn update_project(conn: &Connection, id: &str, input: &ProjectInput) -> AppR
         pattern_in_progress(&tx, input.pattern_id.as_deref())?;
     }
     if input.pattern_id != current.pattern_id {
+        // What was counted without a pattern goes on with the one put on, and
+        // back when it is taken off.
+        let (from, to) = (current.pattern_id.as_deref().unwrap_or(""), input.pattern_id.as_deref().unwrap_or(""));
+        if from.is_empty() || to.is_empty() {
+            carry_counts(&tx, id, from, to)?;
+        }
         let title: Option<String> = match input.pattern_id.as_deref() {
             Some(p) => tx.query_row("SELECT title FROM patterns WHERE id = ?1", params![p], |r| r.get(0)).optional()?,
             None => None,

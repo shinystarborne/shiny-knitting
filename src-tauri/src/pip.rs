@@ -64,6 +64,9 @@ pub struct PipStatus {
     pub listening: bool,
     pub taken: Vec<i32>,
     pub unknown: Vec<String>,
+    /// The pattern and project ("" for none) it counts; both "" when closed.
+    pub pattern_id: String,
+    pub project_id: String,
 }
 
 /// The keys being held, while they are, and what the window counts.
@@ -263,6 +266,8 @@ fn status(app: &AppHandle, state: &AppState, pip: &PipState) -> CmdResult<PipSta
         listening: open && !pip.paused(),
         taken: pip.taken.lock().unwrap_or_else(|e| e.into_inner()).clone(),
         unknown,
+        pattern_id: target.as_ref().filter(|_| open).map(|t| t.0.clone()).unwrap_or_default(),
+        project_id: target.as_ref().filter(|_| open).map(|t| t.1.clone()).unwrap_or_default(),
     })
 }
 
@@ -298,12 +303,17 @@ pub async fn open_counter_pip(
     bounds: Option<PipBounds>,
 ) -> CmdResult<PipStatus> {
     let project_id = project_id.filter(|p| !p.is_empty());
-    if !plain_id(&pattern_id) || project_id.as_deref().is_some_and(|p| !plain_id(p)) {
+    // A project without a pattern counts with an empty pattern; a pattern's
+    // own counter needs the pattern.
+    let pattern_ok = if pattern_id.is_empty() { project_id.is_some() } else { plain_id(&pattern_id) };
+    if !pattern_ok || project_id.as_deref().is_some_and(|p| !plain_id(p)) {
         return Err(AppError::Message("That counter no longer exists.".into()));
     }
     {
         let conn = state.db();
-        db::get_pattern(&conn, &pattern_id)?;
+        if !pattern_id.is_empty() {
+            db::get_pattern(&conn, &pattern_id)?;
+        }
         if let Some(p) = &project_id {
             db::get_project(&conn, p)?;
         }

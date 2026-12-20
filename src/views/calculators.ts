@@ -6,7 +6,7 @@ import { cardigan, cardiganSteps, heldTogether, raglan, raglanBottomUpSteps, rag
 import { decode, encode, fitLoses, fitsYoke, fittedToYoke, MAX_SIDE, newGrid, normalize, type YokeFit } from "./chart";
 import { drawRing } from "./chart-draw";
 import { gaugeOf, gaugeSpan, latestValue, readGauge, readLength, showGauge, showLength, unitLabel } from "./measure";
-import { longDate } from "./project-form";
+import { longDate, type ProjectPreset } from "./project-form";
 import { ChartList } from "./charts";
 import { CrochetDiagrams } from "./crochet-diagrams";
 import { familyByMetres, grouped, weightLabel } from "./yarn-weight";
@@ -15,6 +15,9 @@ import { figureCaption, measureFigure } from "./measure-figures";
 import { HEELS, sock, sockSteps, TOES, type HeelKey, type SockDirection, type SockInput, type ToeKey } from "./socks";
 import { DECREASES, everyRounds, hat, HAT_STITCHES, hatSteps, MAX_RIB, type Crown, type DecreaseKey, type HatInput, type HatResult } from "./hat";
 import { stepList } from "./steps";
+
+/** The save list's choice that starts a project for what was worked out. */
+const NEW_PROJECT = "new-project";
 
 type Calc = "raglan" | "yoke" | "socks" | "hat" | "size" | "evenly" | "regauge" | "held" | "charts" | "crochet";
 
@@ -1256,6 +1259,7 @@ export class CalculatorsView {
         <select data-k="saveTo" aria-label="Project to save to">
           <option value="">${this.plan?.steps ? "Save to a project's board, as a checklist…" : "Save to a project's board…"}</option>
           ${live.map((p) => `<option value="${esc(p.id)}" ${p.id === kept.forProject?.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}
+          <option value="${NEW_PROJECT}">A new project…</option>
         </select>
         <button class="ghost" data-act="save">Save</button>
         <span class="hint" data-el="saved"></span>
@@ -1329,18 +1333,43 @@ export class CalculatorsView {
    * socks' steps as a checklist, to tick as they are knitted; anything else
    * as a text.
    */
+  /** What was worked out on a project's board, below what is there: a checklist when it has steps. */
+  private async addToBoard(projectId: string, plan: NonNullable<CalculatorsView["plan"]>): Promise<void> {
+    const items = await api.listBoardItems(projectId).catch(() => []);
+    const y = items.reduce((max, it) => Math.max(max, it.y + it.h), 0) + 40;
+    if (plan.steps) {
+      const list = stepList(plan.title, plan.intro ?? "", plan.steps);
+      await api.addBoardItem(projectId, { kind: "steps", x: 40, y, w: 480, h: 620, data: { ...list } });
+    } else {
+      await api.addBoardItem(projectId, { kind: "text", x: 40, y, w: 460, h: 560, data: { text: plan.text } });
+    }
+  }
+
   private async saveToBoard(): Promise<void> {
     const projectId = this.main.querySelector<HTMLSelectElement>('[data-k="saveTo"]')?.value;
     if (!projectId || !this.plan) return this.mark("Choose a project first.");
+    if (projectId === NEW_PROJECT) {
+      // The project dialog, named after what was worked out; once the
+      // project is made, the plan goes on its board.
+      const plan = this.plan;
+      const preset: ProjectPreset = {
+        name: plan.title,
+        then: async (made) => {
+          this.projects = [...this.projects, made];
+          await this.addToBoard(made.id, plan);
+          const select = this.main.querySelector<HTMLSelectElement>('[data-k="saveTo"]');
+          if (select && !select.querySelector(`option[value="${CSS.escape(made.id)}"]`)) {
+            select.querySelector(`option[value="${NEW_PROJECT}"]`)?.insertAdjacentHTML("beforebegin", `<option value="${esc(made.id)}">${esc(made.name)}</option>`);
+          }
+          if (select) select.value = made.id;
+          this.mark(`Saved to ${made.name}'s board.`);
+        },
+      };
+      this.root.dispatchEvent(new CustomEvent("add-project", { bubbles: true, detail: preset }));
+      return;
+    }
     try {
-      const items = await api.listBoardItems(projectId).catch(() => []);
-      const y = items.reduce((max, it) => Math.max(max, it.y + it.h), 0) + 40;
-      if (this.plan.steps) {
-        const list = stepList(this.plan.title, this.plan.intro ?? "", this.plan.steps);
-        await api.addBoardItem(projectId, { kind: "steps", x: 40, y, w: 480, h: 620, data: { ...list } });
-      } else {
-        await api.addBoardItem(projectId, { kind: "text", x: 40, y, w: 460, h: 560, data: { text: this.plan.text } });
-      }
+      await this.addToBoard(projectId, this.plan);
       this.mark(`Saved to ${this.projects.find((p) => p.id === projectId)?.name ?? "the project"}'s board.`);
     } catch (err) {
       await say(err instanceof Error ? err.message : String(err), "Save");

@@ -18,12 +18,15 @@ import {
   tipsFree,
   type PickerFilter,
 } from "./tool-filter";
+import { inSizes, rangesText, sourcesText, type NeedleSource } from "./needle-ideas";
 
 /** One tool offered: which group it is in, and what is said beside it. */
 interface Offer {
   tool: Tool;
   group: "free" | "elsewhere";
   note: string;
+  /** Free and of a size looked for: listed first. */
+  suggested: boolean;
 }
 
 /**
@@ -47,6 +50,8 @@ export class ToolPicker {
   private onTip: (id: string, tip: "" | "one") => void;
   private filter: PickerFilter = { ...NO_PICKER_FILTER };
   private offers: Offer[] = [];
+  /** The sizes looked for, from the pattern and the yarn; none, nothing is put first. */
+  private sources: NeedleSource[] = [];
 
   constructor(host: HTMLElement, onAdd: (id: string) => void, onRemove: (id: string) => void, onTip: (id: string, tip: "" | "one") => void = () => {}) {
     this.host = host;
@@ -93,6 +98,11 @@ export class ToolPicker {
       if (select.dataset.tip !== undefined) this.onTip(select.dataset.tip, select.value as "" | "one");
     });
     host.addEventListener("keydown", (e) => this.onKey(e));
+  }
+
+  /** The sizes to look for; the caller renders again after. */
+  suggest(sources: NeedleSource[]): void {
+    this.sources = sources;
   }
 
   private find(): HTMLInputElement | null {
@@ -171,12 +181,18 @@ export class ToolPicker {
       a.lengthCm - b.lengthCm ||
       describe(a).localeCompare(describe(b));
     this.offers = [
-      ...rest.filter(isFree).sort(bySize).map((t): Offer => ({ tool: t, group: "free", note: noteOf(t, "") })),
+      ...rest.filter(isFree).sort(bySize).map((t): Offer => ({ tool: t, group: "free", note: noteOf(t, ""), suggested: inSizes(t, this.sources) })),
       ...rest
         .filter((t) => !isFree(t))
         .sort(bySize)
-        .map((t): Offer => ({ tool: t, group: "elsewhere", note: noteOf(t, `on ${projectName(t)}`) })),
+        .map((t): Offer => ({ tool: t, group: "elsewhere", note: noteOf(t, `on ${projectName(t)}`), suggested: false })),
     ];
+    // The sizes looked for, and when none of them is free, that said.
+    const sizesHint = this.sources.length
+      ? `<p class="hint needle-ideas" data-el="needle-ideas">${escapeHtml(sourcesText(this.sources))}${
+          this.offers.some((o) => o.suggested) ? "" : `<br /><span data-el="needle-none">No free needles in ${escapeHtml(this.sources.length === 1 ? rangesText(this.sources[0].ranges) : "these sizes")}.</span>`
+        }</p>`
+      : "";
     // A kind or system chosen before and no longer offered: everything again.
     for (const row of CHIP_ROWS) if (this.filter[row.key] && !row.values(rest).includes(this.filter[row.key])) this.filter[row.key] = "";
 
@@ -202,6 +218,7 @@ export class ToolPicker {
               .join("")}</ul>`
           : `<p class="hint">${emptyHint}</p>`
       }
+      ${sizesHint}
       ${
         rest.length
           ? `<div class="tool-add tool-pick" data-el="tool-add">
@@ -245,12 +262,12 @@ export class ToolPicker {
     }
 
     const shown = this.offers.filter((o) => pickerMatches(o.tool, this.filter));
-    const section = (group: Offer["group"], head: string) => {
-      const items = shown.filter((o) => o.group === group);
+    const section = (group: Offer["group"], head: string, suggested = false) => {
+      const items = shown.filter((o) => o.group === group && (group !== "free" || o.suggested === suggested));
       if (!items.length) return "";
       return `<p class="tool-options-head">${head}</p>${items
         .map(
-          (o) => `<button type="button" class="tool-option" data-act="tool-use" data-id="${o.tool.id}" data-group="${group}"
+          (o) => `<button type="button" class="tool-option" data-act="tool-use" data-id="${o.tool.id}" data-group="${group}"${o.suggested ? ` data-suggested=""` : ""}
             title="Use on this project${group === "elsewhere" ? "; it moves here" : ""}">
             <span>${escapeHtml(describe(o.tool))}</span>${o.note ? `<small>${escapeHtml(o.note)}</small>` : ""}</button>`,
         )
@@ -258,7 +275,7 @@ export class ToolPicker {
     };
     const narrowed = !!this.filter.search.trim() || CHIP_ROWS.some((r) => this.filter[r.key]);
     list.innerHTML = shown.length
-      ? `${section("free", "Free")}${section("elsewhere", "On another project — moves it here")}`
+      ? `${section("free", "Free in these sizes", true)}${section("free", shown.some((o) => o.suggested) ? "Free, other sizes" : "Free")}${section("elsewhere", "On another project — moves it here")}`
       : `<p class="hint">Nothing matches.</p>`;
     this.host.querySelector('[data-el="tool-count"]')?.remove();
     if (narrowed)

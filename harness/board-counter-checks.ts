@@ -3,7 +3,8 @@
  * by itself, and none on the side; the Counter button putting it there,
  * unfolded; counting there, and kept when the board is drawn again or the
  * page opened again; removed like any card, and the count keys then left
- * alone; and a project with no pattern told to choose one first. Under the
+ * alone; and a project with no pattern counting all the same, its count
+ * going on with a pattern put on and back when taken off. Under the
  * total, "Last counted 30 seconds ago", going up from the last count.
  *
  * Run with the harness open:
@@ -137,13 +138,39 @@ export async function verifyBoardCounter() {
     await wait(400);
     check(results, "…the count kept, and the keys left alone again", total() === "2", total());
 
-    // No pattern: it says to choose one.
+    // No pattern: it counts all the same, for the project.
     const bare = await invoke<Project>("add_project", { input: { name: "Not yet a pattern", patternId: null, notes: "", startedAt: null, toolIds: [], yarns: [] } });
     ids.push(bare.id);
     await open(bare.id);
     addCounter();
-    await waitFor(() => !!dialog(), "the word", 3000).catch(() => {});
-    check(results, "a project with no pattern is told to choose one first", /Choose a pattern first/.test(dialog()?.textContent ?? "") && !card());
+    await waitFor(() => !!card()?.querySelector(".project-counter"), "the counter card", 5000).catch(() => {});
+    check(results, "a project with no pattern has a counter too", !!card()?.querySelector(".project-counter") && !dialog(), dialog()?.textContent ?? "no card");
+    for (let i = 0; i < 3; i++) card()!.querySelector<HTMLElement>('[data-act="total-inc"]')!.click();
+    await waitFor(() => total() === "3", "counted without a pattern", 5000).catch(() => {});
+    const progress = (patternId: string) => invoke<{ totalRows: number }>("get_progress", { patternId, projectId: bare.id });
+    check(results, "…counting the project's own rows", total() === "3" && (await progress("")).totalRows === 3, total());
+
+    // Its picture in picture open, then a pattern chosen: the count goes on with it, and the window with it.
+    card()!.querySelector<HTMLElement>('[data-act="settings"]')!.click();
+    await wait(100);
+    card()!.querySelector<HTMLElement>('[data-act="pip"]')!.click();
+    await waitFor(() => (store as unknown as { pip?: { open: boolean } }).pip?.open === true, "the picture in picture", 3000).catch(() => {});
+    const pip = () => (store as unknown as { pip?: { open: boolean; patternId: string; projectId: string } }).pip;
+    check(results, "…its picture in picture opens, for the project", pip()?.open === true && pip()?.patternId === "" && pip()?.projectId === bare.id, JSON.stringify(pip()));
+    const choose = page()!.querySelector<HTMLInputElement>('.project-side [data-f="pattern"]')!;
+    choose.value = pattern.id;
+    choose.dispatchEvent(new Event("change", { bubbles: true }));
+    await waitFor(() => total() === "3" && !!card()?.querySelector(".project-counter") && pip()?.patternId === pattern.id, "the pattern on", 5000).catch(() => {});
+    check(results, "a pattern put on: the rows counted go on with it", (await progress(pattern.id)).totalRows === 3 && total() === "3", `${total()} ${(await progress(pattern.id)).totalRows}`);
+    check(results, "…and the picture in picture counts for it", pip()?.open === true && pip()?.patternId === pattern.id && pip()?.projectId === bare.id, JSON.stringify(pip()));
+    card()!.querySelector<HTMLElement>('[data-act="total-inc"]')!.click();
+    await waitFor(() => total() === "4", "counted with the pattern", 5000).catch(() => {});
+    const off = page()!.querySelector<HTMLInputElement>('.project-side [data-f="pattern"]')!;
+    off.value = "";
+    off.dispatchEvent(new Event("change", { bubbles: true }));
+    await waitFor(() => total() === "4" && pip()?.patternId === "", "the pattern off", 5000).catch(() => {});
+    check(results, "taken off again: the count stays with the project", (await progress("")).totalRows === 4 && total() === "4", total());
+    await invoke("close_counter_pip");
   } catch (err) {
     check(results, "the suite ran to completion", false, String((err as Error)?.message ?? err));
   } finally {

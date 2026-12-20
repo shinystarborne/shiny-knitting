@@ -167,6 +167,9 @@ export interface PipStatus {
   listening: boolean;
   taken: number[];
   unknown: string[];
+  /** The pattern and project ("" for none) it counts; both "" when closed. */
+  patternId: string;
+  projectId: string;
 }
 
 export interface Progress {

@@ -1,6 +1,7 @@
 import { api, isLive, isRecord, MEASUREMENTS, projectStatusLabel, type KnitSession, type LogEntry, type Masterclass, type MeasureUnit, type Pattern, type Yarn, type YarnUse, type Person, type Project, type ProjectInput, type ProjectStatus, type Tool } from "../api";
 import { askForm, askText, askYesNo, dialogOpen, say } from "../dialogs";
 import { RowCounter } from "../reader/counter";
+import { rememberedBounds } from "../pip";
 import { ProjectChart } from "./project-chart";
 import { ReaderView } from "../reader/reader";
 import { blobBytes, forgetProjectCover, prepareBoardImage, projectCoverUrl } from "../covers";
@@ -88,7 +89,8 @@ export class ProjectPage {
   private counterHost: HTMLElement | null = null;
   /** The chart knitted from, under the counter: kept, not rebuilt, as the side is painted again. */
   private chart: ProjectChart | null = null;
-  private counterPattern: string | null = null;
+  /** The pattern the counter was made for ("" for none); undefined till it is made. */
+  private counterPattern: string | undefined = undefined;
   /** The pattern, read beside the board. */
   private reader: ReaderView | null = null;
   /** The project's log, made the first time it is shown. */
@@ -902,15 +904,18 @@ ${plan ? "" : `      <div class="project-side-dates">
 
   // ---------- the pattern's counter ----------
 
-  /** A counter for the project's pattern; a new one when the pattern changed. */
+  /**
+   * The project's counter: for its pattern, or for the project alone when it
+   * has none. A new one when the pattern changed; what was counted without a
+   * pattern goes on with the one put on, and back when it is taken off.
+   */
   private async syncCounter(): Promise<void> {
-    const patternId = this.project.patternId;
+    const patternId = this.project.patternId ?? "";
     if (patternId === this.counterPattern) return;
     this.counterPattern = patternId;
     this.counterHost?.remove();
     this.counterHost = null;
     this.counter = null;
-    if (!patternId) return;
     const host = document.createElement("div");
     host.className = "side-section project-counter";
     // The project's own counter: two projects from one pattern each count their own rows.
@@ -921,6 +926,11 @@ ${plan ? "" : `      <div class="project-side-dates">
     this.root?.querySelector(".counter-park")?.appendChild(host);
     this.board?.counterChanged();
     await counter.refresh().catch(() => {});
+    // A picture in picture counting this project goes on with its new pattern.
+    const pip = await api.pipStatus().catch(() => null);
+    if (pip?.open && pip.projectId === this.projectId && pip.patternId !== patternId) {
+      await api.openCounterPip(patternId, this.projectId, rememberedBounds()).catch(() => {});
+    }
   }
 
   // ---------- the pattern beside the board ----------

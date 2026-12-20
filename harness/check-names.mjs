@@ -11,6 +11,7 @@ export const CHECKS = [
   "__toolGroupChecks",
   "__projectChecks",
   "__yarnIdeaChecks",
+  "__needleIdeaChecks",
   "__yarnWeightChecks",
   "__needleSizeChecks",
   "__shoppingChecks",
