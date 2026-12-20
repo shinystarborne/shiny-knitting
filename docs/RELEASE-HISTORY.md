@@ -4,6 +4,8 @@
 
 The betas after [1.1.0](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.1.0), newest first.
 
+- **[v1.2.0-beta.13](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.2.0-beta.13)** —
+  yarn from the stash for a pattern: its yarns and amounts per size read by Describe, and ideas by name, weight, strands held together and fluffy yarn.
 - **[v1.2.0-beta.12](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.2.0-beta.12)** —
   needles and hooks grouped by kind or by system, each group folding away; cable length as a filter, and the system known from the brand.
 - **[v1.2.0-beta.11](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.2.0-beta.11)** —
