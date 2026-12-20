@@ -19,20 +19,26 @@ export interface Weight {
   aka: string;
   /** The needle sizes it is usually knitted on. */
   needles: string;
+  /**
+   * Metres a standard adult pullover takes in it: the middle of the usual
+   * ranges (yarn charts' 1,000–4,000 yd by weight; ~1,300–2,000 m fingering,
+   * 1,100–1,600 m DK, 1,000–1,500 m worsted and aran). A guide, not a pattern.
+   */
+  sweater: number;
 }
 
 /** Lightest first, as `FAMILIES` in yarn.rs. */
 export const WEIGHTS: Weight[] = [
-  { key: "lace", label: "Lace", min: 460, max: Infinity, aka: "Cobweb, thread, 1–2 ply", needles: "1.5–2.25 mm" },
-  { key: "fingering", label: "Fingering", min: 360, max: 460, aka: "Sock, baby, 3–4 ply", needles: "2.25–3.25 mm" },
-  { key: "sport", label: "Sport", min: 300, max: 360, aka: "5 ply", needles: "3.25–3.75 mm" },
-  { key: "dk", label: "DK", min: 220, max: 300, aka: "Double knit, 8 ply", needles: "3.75–4.5 mm" },
-  { key: "worsted", label: "Worsted", min: 190, max: 220, aka: "Afghan, 10 ply", needles: "4.5–5 mm" },
-  { key: "aran", label: "Aran", min: 160, max: 190, aka: "Heavy worsted", needles: "5–5.5 mm" },
-  { key: "bulky", label: "Bulky", min: 100, max: 160, aka: "12 ply", needles: "5.5–8 mm" },
-  { key: "chunky", label: "Chunky", min: 70, max: 100, aka: "14 ply", needles: "8–9 mm" },
-  { key: "super-chunky", label: "Super chunky", min: 40, max: 70, aka: "Super bulky, roving", needles: "9–15 mm" },
-  { key: "jumbo", label: "Jumbo", min: 0, max: 40, aka: "Arm knitting", needles: "15 mm and up" },
+  { key: "lace", label: "Lace", min: 460, max: Infinity, aka: "Cobweb, thread, 1–2 ply", needles: "1.5–2.25 mm", sweater: 2400 },
+  { key: "fingering", label: "Fingering", min: 360, max: 460, aka: "Sock, baby, 3–4 ply", needles: "2.25–3.25 mm", sweater: 1600 },
+  { key: "sport", label: "Sport", min: 300, max: 360, aka: "5 ply", needles: "3.25–3.75 mm", sweater: 1450 },
+  { key: "dk", label: "DK", min: 220, max: 300, aka: "Double knit, 8 ply", needles: "3.75–4.5 mm", sweater: 1350 },
+  { key: "worsted", label: "Worsted", min: 190, max: 220, aka: "Afghan, 10 ply", needles: "4.5–5 mm", sweater: 1250 },
+  { key: "aran", label: "Aran", min: 160, max: 190, aka: "Heavy worsted", needles: "5–5.5 mm", sweater: 1150 },
+  { key: "bulky", label: "Bulky", min: 100, max: 160, aka: "12 ply", needles: "5.5–8 mm", sweater: 950 },
+  { key: "chunky", label: "Chunky", min: 70, max: 100, aka: "14 ply", needles: "8–9 mm", sweater: 800 },
+  { key: "super-chunky", label: "Super chunky", min: 40, max: 70, aka: "Super bulky, roving", needles: "9–15 mm", sweater: 650 },
+  { key: "jumbo", label: "Jumbo", min: 0, max: 40, aka: "Arm knitting", needles: "15 mm and up", sweater: 500 },
 ];
 
 /** As `KEYWORDS` in yarn.rs: specific names first, family names before ply counts. */

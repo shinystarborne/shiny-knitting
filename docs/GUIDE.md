@@ -674,6 +674,17 @@ which ("In use: Gift hat"), and one holding a project's leftover is tagged
 **Leftover**; **Availability** down the side filters on Free, In use and
 Leftover. A lot's **Leftover** box can also be ticked or cleared by hand.
 
+**In sweaters.** Under the amount, a card says roughly how many standard adult
+sweaters the yarn makes: "≈ 1.5 sweaters", "≈ ⅔ of a sweater". It goes by the
+metres and the weight: a pullover takes about 2,400 m of lace, 1,600 m of
+fingering, 1,450 m of sport, 1,350 m of DK, 1,250 m of worsted, 1,150 m of
+aran, 950 m of bulky, 800 m of chunky, 650 m of super chunky and 500 m of
+jumbo. A yarn with no metres goes by its grams, about 600 g a sweater. A lace
+yarn also says what it makes held double ("held double: ≈ ¾ of a sweater in
+fingering"). Too little to say (under a tenth of a sweater) says nothing. It
+is a guide to what the stash holds, not a pattern's amount: hover over it to
+see what it rests on.
+
 **What it is made of.** A yarn's **Fibre content** is its fibres and their
 shares, as the ball band gives them: pick each fibre from the list (or type your
 own) with its percentage, or type the whole thing in one go — "75% wool, 25%

@@ -8,6 +8,7 @@ import { mostUsedSpellings } from "./tool-filter";
 import { detailsParts, swatchLine } from "./measure";
 import { careIcon, careSymbol } from "./care";
 import { stashModeSwitch } from "./swatches";
+import { sweatersHow, sweatersLine, sweatersOf } from "./sweaters";
 import { grouped, per100gOf } from "./yarn-weight";
 
 /**
@@ -380,6 +381,7 @@ export class StashView {
           ${detailsParts(y.details, this.unit).length ? `<p class="card-details" title="From the ball band, for every colour">${detailsParts(y.details, this.unit).map((p) => `<span>${escapeHtml(p)}</span>`).join(" · ")}</p>` : ""}
           ${careHtml(y)}
           <p class="card-qty">${escapeHtml(quantityLine(y))}</p>
+          ${sweatersHtml(y)}
           <p class="card-lots">${y.lots.length} lot${y.lots.length === 1 ? "" : "s"}</p>
           <div class="card-tools-row">
             <button class="card-remove card-colour" data-colour="${y.id}"
@@ -531,6 +533,13 @@ function quantityLine(y: Yarn): string {
   }
   if (y.metresLeft > 0) parts.push(`~${fmt(y.metresLeft)} m`);
   return parts.join(" · ") || (y.lots.length ? "None left" : "No quantities yet");
+}
+
+/** How many sweaters it makes, with what that rests on; nothing for too little. */
+function sweatersHtml(y: Yarn): string {
+  const s = sweatersOf(y);
+  const line = sweatersLine(s);
+  return line && s ? `<p class="card-sweaters" data-el="sweaters" title="${escapeHtml(sweatersHow(s))}">${escapeHtml(line)}</p>` : "";
 }
 
 /** Its care symbols, each with what it means. */
