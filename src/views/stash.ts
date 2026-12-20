@@ -1,4 +1,4 @@
-import { api, type MeasureUnit, type Swatch, type Yarn, type YarnFilter, type YarnWeightFacet } from "../api";
+import { api, type MeasureUnit, type Pattern, type Swatch, type Yarn, type YarnFilter, type YarnWeightFacet } from "../api";
 import { askYesNo, say } from "../dialogs";
 import { closestEl } from "../dom";
 import { forgetYarnPhoto, yarnPhotoUrl } from "../covers";
@@ -9,6 +9,7 @@ import { detailsParts, swatchLine } from "./measure";
 import { careIcon, careSymbol } from "./care";
 import { stashModeSwitch } from "./swatches";
 import { sweatersHow, sweatersLine, sweatersOf } from "./sweaters";
+import { couldBecome } from "./yarn-becomes";
 import { grouped, per100gOf } from "./yarn-weight";
 
 /**
@@ -45,6 +46,8 @@ export class StashView {
   private searchBox!: HTMLInputElement;
   /** Each yarn's newest swatch, for its card. */
   private swatched = new Map<string, Swatch>();
+  /** The library, for the patterns each yarn has enough for. */
+  private patterns: Pattern[] = [];
   private unit: MeasureUnit = "cm";
 
   constructor(screen: HTMLElement) {
@@ -124,11 +127,13 @@ export class StashView {
 
     this.facets = await api.yarnFacets();
     this.renderFacets();
-    const [swatches, unit] = await Promise.all([
+    const [swatches, unit, patterns] = await Promise.all([
       api.listSwatches().catch(() => [] as Swatch[]),
       api.getMeasureUnit().catch(() => "cm" as const),
+      api.listPatterns({}).catch(() => [] as Pattern[]),
     ]);
     this.unit = unit;
+    this.patterns = patterns;
     // Newest first from the backend, so the first seen per yarn is its newest.
     for (const s of swatches) if (s.yarnId && !this.swatched.has(s.yarnId)) this.swatched.set(s.yarnId, s);
     await this.reload();
@@ -377,6 +382,7 @@ export class StashView {
               : ""
           }
           ${this.planLine(y)}
+          ${this.enoughLine(y)}
           ${this.swatched.has(y.id) ? `<p class="card-swatched" title="Latest swatch">Swatched: ${escapeHtml(swatchLine(this.swatched.get(y.id)!, this.unit))}</p>` : ""}
           ${detailsParts(y.details, this.unit).length ? `<p class="card-details" title="From the ball band, for every colour">${detailsParts(y.details, this.unit).map((p) => `<span>${escapeHtml(p)}</span>`).join(" · ")}</p>` : ""}
           ${careHtml(y)}
@@ -393,6 +399,20 @@ export class StashView {
           </div>
         </div>
       </article>`;
+  }
+
+  /**
+   * The library's patterns there is enough of it for, a size at least (by
+   * its weight, its name or held together): the first named, the rest
+   * counted. The whole list, and what fits less well, is in its form.
+   */
+  private enoughLine(y: Yarn): string {
+    const titles = couldBecome(y, this.patterns)
+      .filter((b) => b.enoughFor.length)
+      .map((b) => b.pattern.title);
+    if (!titles.length) return "";
+    const more = titles.length > 1 ? ` and ${titles.length - 1} more` : "";
+    return `<p class="card-becomes" data-el="becomes" title="${escapeHtml(`Enough for: ${titles.join(", ")}`)}">Enough for: ${escapeHtml(titles[0])}${more}</p>`;
   }
 
   /**

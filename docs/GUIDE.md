@@ -685,6 +685,19 @@ fingering"). Too little to say (under a tenth of a sweater) says nothing. It
 is a guide to what the stash holds, not a pattern's amount: hover over it to
 see what it rests on.
 
+**Patterns it could knit.** A yarn's form lists the library's patterns it
+could knit: one naming the yarn (**its own yarn**), one calling for its weight
+(**same weight**), or for the weight it makes **held double** or **held
+triple** (a fingering at 500 m per 100 g held double knits as DK, and takes
+twice the metres). A fluffy yarn can be a pattern's mohair strand; a plain one
+never is. Each says the sizes there is enough for ("enough for S, M"), how
+much is short for the smallest, or **amounts not read** for a pattern
+Describe has not read the amounts of (see
+[Filling in details with a model](#filling-in-details-with-a-model)). Those
+it has enough for come first. **Plan** puts one on the yarn's **Planned for**;
+nothing is planned without a click. The card names the first pattern there is
+enough for ("Enough for: Raglan and 2 more"). Books are left out.
+
 **What it is made of.** A yarn's **Fibre content** is its fibres and their
 shares, as the ball band gives them: pick each fibre from the list (or type your
 own) with its percentage, or type the whole thing in one go — "75% wool, 25%

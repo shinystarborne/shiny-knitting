@@ -13,6 +13,7 @@ export const CHECKS = [
   "__yarnIdeaChecks",
   "__needleIdeaChecks",
   "__sweaterChecks",
+  "__becomeChecks",
   "__yarnWeightChecks",
   "__needleSizeChecks",
   "__shoppingChecks",

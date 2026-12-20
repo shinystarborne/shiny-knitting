@@ -30,6 +30,7 @@ import { parsePrice } from "./money";
 import { gaugeSpan, readGauge, showGauge, swatchLine } from "./measure";
 import { CARE_SYMBOLS, careIcon, toggleCare } from "./care";
 import { longDate } from "./project-form";
+import { couldBecome, fitText as becomeFit, howText } from "./yarn-becomes";
 
 /** One lot row in the editor, kept as strings while the form is open. */
 interface LotRow {
@@ -56,6 +57,9 @@ interface LotRow {
  * A photo is prepared here but only uploaded after the yarn is saved, since a
  * new yarn has no id to attach it to until then.
  */
+/** Patterns it could knit shown before Show all. */
+const BECOMES_SHOWN = 6;
+
 export class YarnForm {
   private root: HTMLElement;
   private editing: Yarn | null;
@@ -96,6 +100,8 @@ export class YarnForm {
   private fibres: { name: string; percent: string }[] = [];
   /** What it is planned for: patterns from the library, or titles typed. */
   private plans: YarnPlan[] = [];
+  /** Every pattern it could knit is shown, not the first few. */
+  private allBecomes = false;
   /** The library, to plan a yarn for one of its patterns. */
   private patterns: Pattern[] = [];
   /** What its ball band says, shared by every colour of the yarn; gauge per 10 cm. */
@@ -287,6 +293,8 @@ export class YarnForm {
           <p class="hint">A pattern from the library, or the title of one not in it yet.</p>
         </div>
 
+        ${e ? `<div class="field yarn-becomes" data-el="becomes-field" hidden><span>Patterns it could knit</span><div data-el="becomes"></div></div>` : ""}
+
         <div class="field">
           <span>Lots</span>
           <div class="lot-list" data-el="lots"></div>
@@ -356,7 +364,10 @@ export class YarnForm {
     });
     void api
       .listPatterns({})
-      .then((patterns) => (this.patterns = [...patterns].sort((a, b) => a.title.localeCompare(b.title))))
+      .then((patterns) => {
+        this.patterns = [...patterns].sort((a, b) => a.title.localeCompare(b.title));
+        this.renderBecomes();
+      })
       .catch(() => {});
     void api
       .listYarns({ used: "all" })
@@ -794,6 +805,15 @@ export class YarnForm {
       else if (hooks && yarn) hooks.add(yarn);
     }
     if (btn.dataset.act === "add-plan") this.addPlan();
+    if (btn.dataset.act === "plan-become") {
+      const p = this.patterns.find((x) => x.id === btn.dataset.id);
+      if (p && !this.plans.some((x) => x.patternId === p.id)) this.plans.push({ patternId: p.id, title: p.title });
+      this.renderPlans();
+    }
+    if (btn.dataset.act === "becomes-all") {
+      this.allBecomes = !this.allBecomes;
+      this.renderBecomes();
+    }
     if (btn.dataset.act === "care") {
       this.details = { ...this.details, care: toggleCare(this.details.care, btn.dataset.care!) };
       this.renderCare();
@@ -947,7 +967,48 @@ export class YarnForm {
     this.renderPlans();
   }
 
+  /**
+   * The library's patterns this yarn could knit, as saved: by its own name,
+   * its weight or held double or triple, and whether there is enough for a
+   * size. Plan puts one on its plans; nothing is planned without a click.
+   */
+  private renderBecomes(): void {
+    const field = this.root.querySelector<HTMLElement>('[data-el="becomes-field"]');
+    const host = this.root.querySelector<HTMLElement>('[data-el="becomes"]');
+    if (!field || !host || !this.editing) return;
+    const list = couldBecome(this.editing, this.patterns);
+    field.hidden = !this.patterns.length || !!this.editing.usedUpAt;
+    if (!list.length) {
+      host.innerHTML = `<p class="hint">No pattern in the library calls for this weight.</p>`;
+      return;
+    }
+    const shown = this.allBecomes ? list : list.slice(0, BECOMES_SHOWN);
+    const planned = new Set(this.plans.map((p) => p.patternId).filter(Boolean));
+    host.innerHTML = `<ul class="become-list">${shown
+      .map((b) => {
+        const fit = becomeFit(b);
+        const tone = b.enoughFor.length ? "ok" : b.short ? "short" : "";
+        return `<li class="become" data-id="${escapeAttr(b.pattern.id)}">
+            <span class="become-title">${escapeHtml(b.pattern.title)}</span>
+            <span class="become-how">${escapeHtml(howText(b))}</span>
+            <span class="become-fit ${tone}">${escapeHtml(fit)}</span>
+            ${
+              planned.has(b.pattern.id)
+                ? `<span class="hint become-planned">Planned</span>`
+                : `<button class="ghost" type="button" data-act="plan-become" data-id="${escapeAttr(b.pattern.id)}" title="Add to Planned for">Plan</button>`
+            }
+          </li>`;
+      })
+      .join("")}</ul>${
+      list.length > BECOMES_SHOWN
+        ? `<button class="link" type="button" data-act="becomes-all">${this.allBecomes ? "Show fewer" : `Show all ${list.length}`}</button>`
+        : ""
+    }<p class="hint">From the amounts saved for it. The pattern's amounts come from Describe.</p>`;
+  }
+
   private renderPlans(): void {
+    // What is planned shows on the patterns it could knit too.
+    this.renderBecomes();
     const list = this.root.querySelector<HTMLElement>('[data-el="plans"]');
     if (!list) return;
     list.hidden = !this.plans.length;
