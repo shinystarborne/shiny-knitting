@@ -19,6 +19,7 @@ pub enum Field {
     NeedleSize,
     YarnWeight,
     Yarn,
+    YarnAmounts,
     Tags,
     Summary,
 }
@@ -31,6 +32,7 @@ impl Field {
             Field::NeedleSize => "Needle size",
             Field::YarnWeight => "Yarn weight",
             Field::Yarn => "Yarn",
+            Field::YarnAmounts => "Yarn amounts",
             Field::Tags => "Tags",
             Field::Summary => "Summary",
         }
@@ -63,6 +65,12 @@ pub fn apply_to(pattern: &Pattern, suggestion: &Suggestion, settings: &AiSetting
         // asked of the model, which only knows how to read the page.
         next.yarn_weight_family =
             crate::yarn::family_of(&suggestion.yarn_weight).to_string();
+    }
+
+    // The yarns and their amounts per size go as a whole: half of one
+    // reading and half of another would not add up.
+    if !suggestion.yarn_needs.is_empty() && !(settings.skip_existing && !pattern.yarn_needs.is_empty()) {
+        next.yarn_needs = crate::ai::yarn_needs::tidy(&suggestion.yarn_needs);
     }
 
     // The summary becomes the first line of the notes when there is room for
@@ -122,6 +130,9 @@ pub fn changed_fields(before: &Pattern, after: &Pattern) -> Vec<String> {
     if before.yarn_weight != after.yarn_weight {
         changed.push(Field::YarnWeight.label().to_string());
     }
+    if before.yarn_needs != after.yarn_needs {
+        changed.push(Field::YarnAmounts.label().to_string());
+    }
     if before.tags != after.tags {
         changed.push(Field::Tags.label().to_string());
     }
@@ -145,7 +156,10 @@ pub fn commit(
 ) -> crate::models::AppResult<Pattern> {
     // One transaction: a change is never written without its undo point.
     let tx = conn.unchecked_transaction()?;
-    let updated = db::update_pattern(&tx, after)?;
+    db::update_pattern(&tx, after)?;
+    // Not among update_pattern's columns, so the pattern form cannot clear it.
+    db::set_pattern_yarn_needs(&tx, &after.id, &after.yarn_needs)?;
+    let updated = db::get_pattern(&tx, &after.id)?;
     db::record_ai_change(&tx, &before.id, before, &updated)?;
     tx.commit()?;
     Ok(updated)
@@ -193,7 +207,42 @@ mod tests {
             tags: vec!["lace".to_string(), "socks".to_string()],
             summary: "A fine gauge lace sock worked from a chart.".to_string(),
             book: false,
+            yarn_needs: Default::default(),
         }
+    }
+
+    fn needs(metres: f64) -> crate::models::YarnNeeds {
+        crate::models::YarnNeeds {
+            sizes: vec!["S".into(), "M".into()],
+            yarns: vec![crate::models::PatternYarn { name: "Drops Alpaca".into(), weight: "fingering".into(), metres: vec![metres, metres + 100.0], ..Default::default() }],
+        }
+    }
+
+    #[test]
+    fn yarn_amounts_are_written_kept_and_undone_with_the_rest() {
+        let conn = crate::db::open_test_db();
+        let before = pattern_in(&conn);
+        let mut s = suggestion();
+        s.yarn_needs = needs(800.0);
+        let after = apply_to(&before, &s, &defaults());
+        assert_eq!(after.yarn_needs.yarns[0].weight_family, "fingering", "the family derived");
+        assert!(changed_fields(&before, &after).contains(&"Yarn amounts".to_string()));
+        let saved = commit(&conn, &before, &after).unwrap();
+        assert_eq!(saved.yarn_needs.yarns[0].metres, vec![800.0, 900.0]);
+        assert_eq!(crate::db::get_pattern(&conn, &before.id).unwrap().yarn_needs, saved.yarn_needs, "kept");
+
+        // Read again: kept as they are, unless asked to overwrite.
+        s.yarn_needs = needs(500.0);
+        assert_eq!(apply_to(&saved, &s, &defaults()).yarn_needs, saved.yarn_needs);
+        let overwrite = AiSettings { skip_existing: false, ..defaults() };
+        assert_eq!(apply_to(&saved, &s, &overwrite).yarn_needs.yarns[0].metres, vec![500.0, 600.0]);
+
+        // The pattern form's save leaves them alone.
+        let mut edited = saved.clone();
+        edited.title = "By hand".into();
+        edited.yarn_needs = Default::default();
+        crate::db::update_pattern(&conn, &edited).unwrap();
+        assert_eq!(crate::db::get_pattern(&conn, &before.id).unwrap().yarn_needs, saved.yarn_needs);
     }
 
     fn defaults() -> AiSettings {

@@ -4,6 +4,7 @@ import { clickedOn, closeOnDispose, closestEl } from "../dom";
 import { mountPatternPicker } from "./pattern-picker";
 import { describe, tipLabel } from "./tool-filter";
 import { ToolPicker } from "./tool-picker";
+import { YarnIdeasPanel } from "./yarn-ideas-panel";
 import { YarnPicker, type ChosenYarn } from "./yarn-picker";
 
 export interface ProjectFormHooks {
@@ -52,6 +53,7 @@ export class ProjectForm {
   private chosenYarns: ChosenYarn[] = [];
   private toolPicker: ToolPicker | null = null;
   private yarnPicker: YarnPicker | null = null;
+  private ideas: YarnIdeasPanel | null = null;
 
   constructor(root: HTMLElement, editing: Project | null, preset: ProjectPreset, hooks: ProjectFormHooks) {
     this.root = root;
@@ -127,6 +129,7 @@ export class ProjectForm {
         <div class="field">
           <span>Yarn</span>
           <div class="form-tools" data-el="yarns"></div>
+          <div class="yarn-ideas" data-el="yarn-ideas" hidden></div>
         </div>
 
         <label class="field">
@@ -182,6 +185,14 @@ export class ProjectForm {
           this.renderYarns();
         },
       );
+      // Ideas from the pattern's yarn: Use puts them on as chosen yarn.
+      this.ideas = new YarnIdeasPanel(this.root.querySelector<HTMLElement>('[data-el="yarn-ideas"]')!, (picks) => {
+        for (const y of picks) {
+          if (!this.chosenYarns.some((c) => c.yarnId === y.yarnId && c.lotId === y.lotId)) this.chosenYarns.push(y);
+        }
+        this.renderYarns();
+      });
+      this.ideas.setPattern(this.patterns.find((p) => p.id === patternId) ?? null, e?.size ?? "");
       this.renderTools();
       this.renderYarns();
     }
@@ -209,6 +220,7 @@ export class ProjectForm {
 
   private renderYarns(): void {
     this.yarnPicker?.render(this.yarns, this.chosenYarns, this.editing?.name ?? "");
+    this.ideas?.update(this.yarns, this.chosenYarns);
   }
 
   /** A finished project's record: what it used, and what was left. */
@@ -234,6 +246,7 @@ export class ProjectForm {
     if (el.dataset.f === "pattern") {
       const name = this.root.querySelector<HTMLInputElement>('[data-f="name"]');
       if (name) name.placeholder = this.namePlaceholder(this.value("pattern") || null);
+      this.ideas?.setPattern(this.patterns.find((p) => p.id === this.value("pattern")) ?? null, this.editing?.size ?? "");
     }
   };
 
@@ -286,6 +299,9 @@ export class ProjectForm {
         const along = this.preset.masterclassId || (saved.patternId ? (await api.listMasterclasses().catch(() => [])).find((m) => m.patternId === saved.patternId)?.id : "");
         if (along) saved = await api.setProjectMasterclass(saved.id, along);
       }
+      // The size chosen for the pattern's amounts is the size knitted.
+      const size = this.ideas?.size();
+      if (size && size !== saved.size) saved = await api.setProjectSize(saved.id, size);
       this.close();
       this.hooks.onDone(saved);
       return saved;

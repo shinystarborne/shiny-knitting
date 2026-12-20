@@ -1680,6 +1680,7 @@ body.sizing-highlight { cursor: nwse-resize; user-select: none; }
 }
 .suggest-table th,
 .suggest-table td {
+  white-space: pre-line;
   text-align: left;
   padding: 6px 8px;
   border-bottom: 1px solid var(--border);
@@ -2306,6 +2307,30 @@ button.link:hover { color: var(--bad-text); text-decoration-color: currentColor;
 /* The pattern form's needles and hooks: the same picker as the side pane. */
 .form-tools { display: flex; flex-direction: column; gap: 6px; }
 .form-tools select { font-size: 13px; min-width: 0; flex: 1; }
+
+/* The project form's ideas from the pattern's yarn: for each yarn it calls
+   for, what the stash has that would do, with Use. */
+.yarn-ideas { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
+.yarn-ideas[hidden] { display: none; }
+.yarn-ideas-head { display: flex; align-items: center; gap: 10px; }
+.yarn-ideas-head strong { font-size: 12px; font-weight: 600; }
+.yarn-ideas-size { display: flex; align-items: center; gap: 6px; margin-left: auto; color: var(--text-dim); }
+.yarn-ideas-size select { font-size: 12px; padding: 2px 6px; }
+.yarn-ideas-group { display: flex; flex-direction: column; gap: 4px; }
+.yarn-ideas-want { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.yarn-ideas-name { font-weight: 600; }
+.yarn-ideas-need { display: flex; align-items: center; gap: 4px; color: var(--text-dim); }
+.yarn-ideas-need input { width: 70px; padding: 2px 6px; font-size: 12px; text-align: right; }
+.yarn-ideas .hint { font-style: normal; font-size: 11px; }
+.yarn-ideas-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.yarn-idea { display: grid; grid-template-columns: 104px 1fr auto auto; align-items: center; gap: 8px; padding: 3px 0; border-top: 1px solid var(--border); }
+.yarn-idea-kind { color: var(--text-dim); font-size: 11px; }
+.yarn-idea-what { min-width: 0; overflow-wrap: anywhere; }
+.yarn-idea-fit { font-size: 11px; white-space: nowrap; }
+.yarn-idea-fit.ok { color: var(--ok-text); }
+.yarn-idea-fit.short { color: var(--text-dim); }
+.yarn-idea button { font-size: 11px; padding: 2px 8px; }
+.pattern-yarn-needs p { margin: 0; white-space: pre-line; font-size: 12px; color: var(--text-dim); }
 
 /* A set's connector changes: "From 5.5 mm  [Large]", one row each. */
 .connector-steps {

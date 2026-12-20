@@ -16,6 +16,7 @@ import {
   saveCover,
 } from "../covers";
 import { changeCover } from "./cover-dialog";
+import { needsText } from "./yarn-ideas";
 
 /**
  * The add/edit dialog for a pattern's details.
@@ -146,6 +147,14 @@ export class PatternForm {
             e?.notes ?? "",
           )}</textarea>
         </label>
+        ${
+          e?.yarnNeeds?.yarns.length
+            ? `<div class="field pattern-yarn-needs">
+          <span>Yarn amounts <em class="hint">as read by Describe</em></span>
+          <p data-el="yarn-needs">${escapeHtml(needsText(e.yarnNeeds))}</p>
+        </div>`
+            : ""
+        }
 
         <div class="modal-actions">
           <button class="ghost" data-act="cancel">Cancel</button>

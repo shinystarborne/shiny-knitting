@@ -119,6 +119,60 @@ pub struct Pattern {
     /// marks nothing.
     #[serde(default)]
     pub size_index: Option<i64>,
+    /// The yarn it calls for and how much each size takes, as the model read
+    /// it from the first pages; empty when not read. Written only with the
+    /// model's other fields (and undone with them), never by the pattern form.
+    #[serde(default)]
+    pub yarn_needs: YarnNeeds,
+}
+
+/// What a pattern says of its yarn: the sizes it is written for, and each
+/// yarn it calls for with how much of it every size takes. Kept as JSON in
+/// the pattern's `yarn_needs` column.
+#[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct YarnNeeds {
+    /// As written, in order: "XS", "S", "M"; or "1", "2". Empty for one size.
+    #[serde(default)]
+    pub sizes: Vec<String>,
+    /// The main yarn first.
+    #[serde(default)]
+    pub yarns: Vec<PatternYarn>,
+}
+
+/// One yarn a pattern calls for.
+#[derive(Debug, Serialize, Deserialize, Clone, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PatternYarn {
+    /// Its name as written: "Drops Kid-Silk", or only a fibre, "merino".
+    #[serde(default)]
+    pub name: String,
+    /// Its weight as written, and the family that falls in ("" when none).
+    #[serde(default)]
+    pub weight: String,
+    #[serde(default)]
+    pub weight_family: String,
+    /// A ball or skein's metres and grams; 0 when not said.
+    #[serde(default)]
+    pub metres_per_ball: f64,
+    #[serde(default)]
+    pub grams_per_ball: f64,
+    /// A fluffy yarn with a halo (kid mohair, brushed alpaca), often held
+    /// with a main yarn: the one place its fibre matters when choosing.
+    #[serde(default)]
+    pub halo: bool,
+    /// How much each size takes, in the order of `sizes` (one for a pattern
+    /// of one size): metres, and grams; 0 where not known.
+    #[serde(default)]
+    pub metres: Vec<f64>,
+    #[serde(default)]
+    pub grams: Vec<f64>,
+}
+
+impl YarnNeeds {
+    pub fn is_empty(&self) -> bool {
+        self.yarns.is_empty()
+    }
 }
 
 fn fit_width() -> f64 {
@@ -934,6 +988,9 @@ pub struct Suggestion {
     /// Written as the tag `book`, which puts it under Books.
     #[serde(default)]
     pub book: bool,
+    /// The yarns it calls for and the amounts per size.
+    #[serde(default)]
+    pub yarn_needs: YarnNeeds,
 }
 
 /// A suggestion plus what it would change, so the UI can show the difference

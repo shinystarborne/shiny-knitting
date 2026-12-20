@@ -104,6 +104,13 @@ fn row_to_pattern(row: &rusqlite::Row) -> rusqlite::Result<Pattern> {
         file_missing: false,
         price: row.get("price")?,
         size_index: row.get("size_index")?,
+        // Kept as JSON; one that will not read is as good as none.
+        yarn_needs: row
+            .get::<_, String>("yarn_needs")
+            .ok()
+            .filter(|s| !s.is_empty())
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default(),
     })
 }
 
@@ -529,6 +536,9 @@ pub fn merge_patterns(conn: &Connection, keep: &str, copies: &[String]) -> AppRe
         // Its price and the size being knitted, when the kept one has none.
         kept.price = kept.price.or(copy.price);
         kept.size_index = kept.size_index.or(copy.size_index);
+        if kept.yarn_needs.is_empty() {
+            kept.yarn_needs = copy.yarn_needs;
+        }
         let note = copy.notes.trim();
         if !note.is_empty() && !kept.notes.contains(note) {
             kept.notes = if kept.notes.trim().is_empty() { note.to_string() } else { format!("{}\n\n{}", kept.notes.trim_end(), note) };
@@ -550,6 +560,7 @@ pub fn merge_patterns(conn: &Connection, keep: &str, copies: &[String]) -> AppRe
         "UPDATE patterns SET price = ?2, size_index = ?3 WHERE id = ?1",
         params![keep, kept.price, kept.size_index],
     )?;
+    set_pattern_yarn_needs(conn, keep, &kept.yarn_needs)?;
     let merged = get_pattern(conn, keep)?;
     tx.commit()?;
     Ok(merged)
@@ -2042,6 +2053,14 @@ pub fn set_pattern_price(conn: &Connection, id: &str, value: Option<f64>) -> App
         return Err(AppError::NotFound("That pattern is no longer in the library.".to_string()));
     }
     get_pattern(conn, id)
+}
+
+/// A pattern's yarns and the amounts per size, tidied; none stored as "".
+pub fn set_pattern_yarn_needs(conn: &Connection, id: &str, needs: &crate::models::YarnNeeds) -> AppResult<()> {
+    let needs = crate::ai::yarn_needs::tidy(needs);
+    let json = if needs.is_empty() { String::new() } else { serde_json::to_string(&needs)? };
+    conn.execute("UPDATE patterns SET yarn_needs = ?2 WHERE id = ?1", params![id, json])?;
+    Ok(())
 }
 
 /// The size knitted from a pattern, as its place among the pattern's sizes;

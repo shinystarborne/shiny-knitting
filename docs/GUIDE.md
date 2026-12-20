@@ -192,6 +192,28 @@ add Small and 80 cm and it is the one cable wanted. Click a needle, or press `En
 one knitted from and the one its leftover goes back to. Left without a name, a
 project takes its pattern's.
 
+**Yarn from the stash for the pattern.** With a pattern chosen, the form
+suggests stash yarn under Yarn, for each yarn the pattern calls for (a main
+yarn, a mohair held with it, the colours of a colourwork). The yarns and how
+much each size takes come from the pattern's materials list, read by the model
+(see [Filling in details with a model](#filling-in-details-with-a-model)); a
+pattern the model has not read gets ideas by its yarn weight alone. **Size**
+picks the amounts, and is saved as the project's size; **Needs** shows the
+metres, and takes metres typed instead. The ideas:
+
+- **The pattern's yarn**, when the stash has it (by its name and brand).
+- **Same weight**: the stash's other yarns of that weight.
+- **Held together**: a finer yarn held 2 to 5 strands, or two different yarns
+  held as one, that knit as the weight wanted. Strands add up as
+  1 / (1/a + 1/b) in metres per 100 g: two fingering yarns at 400 m knit as
+  one at 200 m, a worsted. Each strand needs the full metres.
+- **Fluffy**: for a kid mohair or similar halo yarn, the stash's fluffy yarns
+  (by their fibres or name), not just any yarn of the weight.
+
+Each says **enough**, or how much is short; a yarn on another project says
+so. **Use** puts it on the project, from its fullest dye lot, planned at the
+grams needed (or all that lot has). Nothing is chosen without a click.
+
 **A project's page.** Opening a project — from its card, a needle's card, or
 the name in a pattern's side pane — goes to its own page. Down the side: a
 **cover** (click the box and paste a picture with `Ctrl`+`V`, drop one on it, or
@@ -1017,6 +1039,16 @@ shows you a before/after table. A run over the library carries on while you use
 the rest of the app: its panel can be minimised to a small bar, or closed, which
 leaves a robot and the count beside the settings gear to bring it back. **Stop**
 ends it after the pattern being read. Cards update one by one as it goes.
+
+It also reads the **yarn amounts**: the sizes the pattern is written for, each
+yarn in the materials list, and how much of it each size takes (in metres,
+yards, grams or balls, worked out into metres and grams from the ball's
+figures). They show in the pattern's details, and give the project form its
+yarn ideas. A pattern described before this has none until it is described
+again: with the robot in the open pattern, or a library run with *Include
+patterns that already have metadata* ticked under *More options*. Only empty
+fields are filled (unless that setting is turned off), so nothing written by
+hand is replaced.
 
 It also says whether a file is a **book**: several patterns in one (a book, a
 magazine, a collection). It is told the file's length as well as shown its

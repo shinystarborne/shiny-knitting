@@ -3321,6 +3321,9 @@ const handlers = {
       // The stub's model takes a long file for a book, unless told to say no
       // (store.aiSaysBook); as the backend, 50 pages or more is one anyway.
       book: (store.aiSaysBook ?? (pages ?? 0) > 30) || (pages ?? 0) >= 50,
+      // The yarns and amounts per size, when a suite sets store.aiYarnNeeds
+      // (already tidied, as ai::yarn_needs::parse leaves them).
+      yarnNeeds: store.aiYarnNeeds ? clone(store.aiYarnNeeds) : { sizes: [], yarns: [] },
     };
     // The merge below mirrors ai::metadata::apply_to exactly: with skipExisting
     // on, a field the user already filled in is left alone; the yarn line and
@@ -3336,6 +3339,8 @@ const handlers = {
       // asked of the model.
       after.yarnWeightFamily = yarnFamily(suggestion.yarnWeight);
     }
+    // The yarns go as a whole, kept when already read (unless overwriting).
+    if (suggestion.yarnNeeds.yarns.length && !(skip && p.yarnNeeds?.yarns?.length)) after.yarnNeeds = clone(suggestion.yarnNeeds);
     // The summary becomes the notes only when there is nothing there yet;
     // first, so empty notes take the yarn line below it.
     if (suggestion.summary && after.notes.trim() === "") after.notes = suggestion.summary;
@@ -3367,6 +3372,7 @@ const handlers = {
     if (before.difficulty !== after.difficulty) changed.push("Difficulty");
     if (before.needleSize !== after.needleSize) changed.push("Needle size");
     if (before.yarnWeight !== after.yarnWeight) changed.push("Yarn weight");
+    if (JSON.stringify(before.yarnNeeds ?? null) !== JSON.stringify(after.yarnNeeds ?? null)) changed.push("Yarn amounts");
     if (JSON.stringify(before.tags) !== JSON.stringify(after.tags)) changed.push("Tags");
     if (before.notes !== after.notes) {
       changed.push(
@@ -3403,6 +3409,7 @@ const handlers = {
     // no undo point.
     for (const f of ["designer", "difficulty", "needleSize", "yarnWeight", "notes"]) merged[f] = after[f];
     merged.tags = after.tags;
+    if (after.yarnNeeds) merged.yarnNeeds = clone(after.yarnNeeds);
     merged.yarnWeightFamily = yarnFamily(merged.yarnWeight);
     if (JSON.stringify(merged) === JSON.stringify(before)) return before;
     store.patterns[i] = merged;

@@ -1252,6 +1252,7 @@ fn apply_suggestion_to(
     merged.yarn_weight = after.yarn_weight.clone();
     merged.notes = after.notes.clone();
     merged.tags = after.tags.clone();
+    merged.yarn_needs = crate::ai::yarn_needs::tidy(&after.yarn_needs);
     if merged == before {
         return Ok(before);
     }
@@ -1289,6 +1290,7 @@ fn undo_last_ai_change_on(
     restored.yarn_weight = before.yarn_weight;
     restored.notes = before.notes;
     restored.tags = before.tags;
+    restored.yarn_needs = before.yarn_needs;
     // Restoring the snapshot is itself a change, so it gets its own undo
     // point rather than erasing history; the two in one transaction.
     Ok(Some(crate::ai::metadata::commit(conn, &current, &restored)?))
@@ -1441,7 +1443,9 @@ mod tests {
         after.designer = "AI Designer".to_string();
         after.yarn_weight = "dk".to_string();
         after.notes = "Yarn: Shetland".to_string();
+        after.yarn_needs.yarns.push(crate::models::PatternYarn { name: "Shetland".into(), metres: vec![600.0], ..Default::default() });
         crate::ai::metadata::commit(&conn, &before, &after).unwrap();
+        assert!(!db::get_pattern(&conn, &before.id).unwrap().yarn_needs.is_empty());
 
         // Manual edits afterwards, to fields the AI never touches.
         let mut manual = db::get_pattern(&conn, &before.id).unwrap();
@@ -1456,6 +1460,7 @@ mod tests {
         assert_eq!(restored.designer, before.designer);
         assert_eq!(restored.yarn_weight, before.yarn_weight);
         assert_eq!(restored.notes, before.notes);
+        assert!(restored.yarn_needs.is_empty(), "the amounts too");
         // ...and the manual edits are kept.
         assert_eq!(restored.title, "Renamed by hand");
         assert_eq!(restored.status, "finished");

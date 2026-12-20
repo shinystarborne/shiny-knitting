@@ -54,6 +54,31 @@ export interface Pattern {
   price?: number | null;
   /** The size knitted from it, as its place among its sizes (0 the first); null for none. */
   sizeIndex?: number | null;
+  /** The yarn it calls for and how much each size takes, as the model read it; empty when not read. */
+  yarnNeeds?: YarnNeeds;
+}
+
+/** What a pattern says of its yarn. Mirrors `models.rs::YarnNeeds`. */
+export interface YarnNeeds {
+  /** As written, in order; empty for one size. */
+  sizes: string[];
+  /** The main yarn first. */
+  yarns: PatternYarn[];
+}
+
+/** One yarn a pattern calls for. Mirrors `models.rs::PatternYarn`. */
+export interface PatternYarn {
+  name: string;
+  weight: string;
+  weightFamily: string;
+  /** A ball's metres and grams; 0 when not said. */
+  metresPerBall: number;
+  gramsPerBall: number;
+  /** Fluffy, with a halo: kid mohair and the like. */
+  halo: boolean;
+  /** How much each size takes, in the order of `sizes` (one for one size); 0 where not known, empty when none is. */
+  metres: number[];
+  grams: number[];
 }
 
 /** Mirrors `models.rs::Section`. */
@@ -379,6 +404,7 @@ export interface Suggestion {
   yarn: string;
   tags: string[];
   summary: string;
+  yarnNeeds?: YarnNeeds;
 }
 
 /** Mirrors `models.rs::SuggestionResult`. */

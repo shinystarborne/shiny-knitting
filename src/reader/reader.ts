@@ -20,6 +20,7 @@ import { savePagesDialog } from "./save-pages-dialog";
 import { scanOne } from "../ai/scan";
 import { blobBytes, extractFromDocument, forgetCover, prepareBoardImage, prepareChosenImage, saveCover } from "../covers";
 import { showNotice } from "../notice";
+import { needsText } from "../views/yarn-ideas";
 
 export type Layout = "focus" | "split";
 
@@ -1565,6 +1566,8 @@ function fieldValue(pattern: Pattern, field: string): string {
       return pattern.notes.includes("Yarn:") ? pattern.notes : "";
     case "Summary":
       return pattern.notes.includes("Yarn:") ? "" : pattern.notes;
+    case "Yarn amounts":
+      return needsText(pattern.yarnNeeds);
     default:
       return "";
   }

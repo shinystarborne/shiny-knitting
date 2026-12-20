@@ -44,6 +44,7 @@ pub(super) const STEPS: &[(&str, fn(&Connection) -> AppResult<()>)] = &[
     ("pattern_status_once", pattern_status_once),
     ("highlight_off_once", highlight_off_once),
     ("lot_bought_grams", lot_bought_grams),
+    ("pattern_yarn_needs", pattern_yarn_needs),
 ];
 
 /// Each step in a transaction of its own: one that fails partway (a disk
@@ -896,6 +897,13 @@ fn prices(conn: &Connection) -> AppResult<()> {
     // Deadstock priced by the cone, as bought.
     add_column(conn, "yarn_details", "per_cone", "INTEGER NOT NULL DEFAULT 0")?;
     add_column(conn, "patterns", "price", "REAL")?;
+    Ok(())
+}
+
+/// A pattern's yarns and how much each size takes, as the model read them.
+fn pattern_yarn_needs(conn: &Connection) -> AppResult<()> {
+    // JSON (models::YarnNeeds), or "" when not read.
+    add_column(conn, "patterns", "yarn_needs", "TEXT NOT NULL DEFAULT ''")?;
     Ok(())
 }
 

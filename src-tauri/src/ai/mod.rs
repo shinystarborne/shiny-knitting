@@ -7,6 +7,7 @@
 pub mod metadata;
 pub mod openai_compat;
 pub mod secret;
+pub mod yarn_needs;
 
 use serde::{Deserialize, Serialize};
 
@@ -28,7 +29,20 @@ Schema:
   "yarn": string,            // the yarn or fibre named, empty string if not stated
   "tags": string[],          // 2-6 short lowercase tags describing the object and technique
   "summary": string,         // one sentence on what the pattern makes
-  "book": boolean            // true when the file holds several separate patterns: a book, a magazine, a collection
+  "book": boolean,           // true when the file holds several separate patterns: a book, a magazine, a collection
+  "sizes": string[],         // the sizes it is written for, in order, as written: ["XS","S","M","L"] or ["1","2","3"]; [] for one size
+  "yarns": [                 // each yarn it calls for, main yarn first; [] if no amount of yarn is stated
+    {
+      "name": string,        // the yarn as written, brand and name ("Drops Kid-Silk"), or the fibre if no yarn is named
+      "weight": string,      // its weight as stated ("DK", "lace"), empty string if not stated
+      "ballMetres": number,  // metres in one ball or skein, 0 if not stated
+      "ballYards": number,   // yards in one ball or skein, 0 if not stated
+      "ballGrams": number,   // grams in one ball or skein, 0 if not stated
+      "amounts": number[],   // how much of it each size takes, one per size in the order of sizes, as written
+      "unit": string,        // the unit of amounts: "m", "yd", "g" or "balls"
+      "halo": boolean        // true for a fluffy yarn with a halo: kid mohair, silk mohair, brushed alpaca
+    }
+  ]
 }
 
 Rules:
@@ -46,6 +60,10 @@ Rules:
   page listing several designs, several pattern names, or many pages (a single
   pattern is rarely over 30). It is false for one pattern, even one in several
   sizes or with several pieces. For a book, the summary says what it collects.
+- yarns: only what the materials list states. Give the amounts as written,
+  in the unit written ("4 (5, 5, 6) skeins" is amounts [4,5,5,6], unit
+  "balls"); never convert them. A yarn held together with another is a yarn
+  of its own. For a book, give [] for yarns and sizes.
 "#;
 
 /// Pages from which a PDF is a book, whatever the model answers.
@@ -88,7 +106,7 @@ pub fn build_vision_prompt(title: &str, file_name: &str, page_count: usize, file
          nothing to extract with text search. The {pages}, and you must read the \
          pattern from what you can see in them.\n\n\
          Read the front page closely for the pattern's name, the designer, \
-         every needle size or hook size stated, the yarn, and any stated difficulty. A chart \
+         every needle size or hook size stated, the yarn and how much of it each size takes, and any stated difficulty. A chart \
          or a photograph of finished work is also worth a tag or two. Transcribe \
          only what is actually legible: an unreadable or absent detail must come \
          back as an empty string rather than a guess.\n\n\
@@ -262,6 +280,7 @@ pub fn parse_suggestion(value: &serde_json::Value) -> Suggestion {
         yarn: text("yarn").chars().take(120).collect(),
         tags,
         summary: text("summary").chars().take(400).collect(),
+        yarn_needs: yarn_needs::parse(value),
     }
 }
 
@@ -275,6 +294,7 @@ pub fn is_empty(s: &Suggestion) -> bool {
         && s.tags.is_empty()
         && s.summary.is_empty()
         && !s.book
+        && s.yarn_needs.is_empty()
 }
 
 // ---------- the provider interface ----------
@@ -677,6 +697,10 @@ mod tests {
             "yarn",
             "tags",
             "summary",
+            "sizes",
+            "yarns",
+            "amounts",
+            "halo",
         ] {
             assert!(SYSTEM_PROMPT.contains(key), "prompt omits {key}");
         }
