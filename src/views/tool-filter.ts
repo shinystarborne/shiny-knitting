@@ -41,6 +41,8 @@ export interface ToolFilter {
   size?: string[];
   material?: string[];
   cableSize?: string[];
+  /** Cable lengths in cm, as cableLength gives them: a cable's, or a circular's. */
+  length?: string[];
   connector?: string[];
   brand?: string[];
 }
@@ -388,7 +390,9 @@ function matches(t: Tool, f: ToolFilter): boolean {
   if (f.size?.length && (!hasSize(t.kind) || !f.size.includes(sizeKey(t.sizeMm)))) return false;
   if (f.material?.length && !f.material.includes(materialKey(t.material))) return false;
   if (f.cableSize?.length && !f.cableSize.includes(t.cableSize)) return false;
-  if (f.connector?.length && !f.connector.includes(t.connector)) return false;
+  if (f.length?.length && !f.length.includes(trim(cableLength(t)))) return false;
+  // The system as the picker has it: said, else the brand's.
+  if (f.connector?.length && !f.connector.includes(systemOf(t))) return false;
   if (f.brand?.length && !f.brand.includes(brandKey(t.brand))) return false;
   return true;
 }
@@ -405,6 +409,7 @@ export function isFiltering(f: ToolFilter): boolean {
     f.size?.length ||
     f.material?.length ||
     f.cableSize?.length ||
+    f.length?.length ||
     f.connector?.length ||
     f.brand?.length
   );
@@ -417,7 +422,7 @@ export function isFiltering(f: ToolFilter): boolean {
  * does not shift as the collection grows; sizes and brands list only what is
  * owned, since the possible values are endless.
  */
-export function toolFacets(tools: Tool[]): Record<"use" | "kind" | "size" | "material" | "cableSize" | "connector" | "brand", Facet[]> {
+export function toolFacets(tools: Tool[]): Record<"use" | "kind" | "size" | "material" | "cableSize" | "length" | "connector" | "brand", Facet[]> {
   const count = (pred: (t: Tool) => boolean) => tools.filter(pred).length;
 
   const sizes = new Map<string, number>();
@@ -425,6 +430,8 @@ export function toolFacets(tools: Tool[]): Record<"use" | "kind" | "size" | "mat
     if (!hasSize(t.kind) || !t.sizeMm) continue;
     sizes.set(sizeKey(t.sizeMm), t.sizeMm);
   }
+  const lengths = new Set<number>();
+  for (const t of tools) if (cableLength(t) > 0) lengths.add(cableLength(t));
   const brands = new Map<string, string>();
   for (const t of tools) {
     const key = brandKey(t.brand);
@@ -451,11 +458,75 @@ export function toolFacets(tools: Tool[]): Record<"use" | "kind" | "size" | "mat
         .map((label) => ({ key: materialKey(label), label })),
     ].map((m) => ({ ...m, count: count((t) => materialKey(t.material) === m.key) })),
     cableSize: CABLE_SIZES.map((c) => ({ key: c.key, label: c.label, count: count((t) => t.cableSize === c.key) })),
-    connector: CONNECTORS.map((c) => ({ key: c.key, label: c.label, count: count((t) => t.connector === c.key) })),
+    // Only the lengths owned, shortest first: cables and circulars alike.
+    length: [...lengths]
+      .sort((a, b) => a - b)
+      .map((cm) => ({ key: trim(cm), label: lengthLabel(trim(cm)), count: count((t) => cableLength(t) === cm) })),
+    connector: CONNECTORS.map((c) => ({ key: c.key, label: c.label, count: count((t) => systemOf(t) === c.key) })),
     brand: [...brands.entries()]
       .sort((a, b) => a[1].localeCompare(b[1]))
       .map(([key, label]) => ({ key, label, count: count((t) => brandKey(t.brand) === key) })),
   };
+}
+
+export type GroupBy = "kind" | "system" | "none";
+
+/** One group of cards on the Needles & hooks page. `key` is unique across groupings ("kind:tips"). */
+export interface ToolGroup {
+  key: string;
+  label: string;
+  tools: Tool[];
+  free: number;
+}
+
+/** Kinds as a group's heading: plural, as a pile of them is. */
+const KIND_GROUP: Record<string, string> = {
+  circular: "Circular needles",
+  tips: "Interchangeable tips",
+  cable: "Interchangeable cables",
+  dpn: "Double-pointed needles",
+  straight: "Straight needles",
+  hook: "Crochet hooks",
+  adapter: "Adapters",
+};
+
+/** Within a group: by size, then connector size, then cable length, else as they came. */
+function bySize(a: Tool, b: Tool): number {
+  const order = (t: Tool) => (t.cableSize ? CABLE_SIZE_ORDER.indexOf(t.cableSize) : -1);
+  return a.sizeMm - b.sizeMm || order(a) - order(b) || cableLength(a) - cableLength(b);
+}
+
+/**
+ * The cards in groups: by kind, in the order things go on a project; by
+ * system, each system's tips, cables and adapters together, then pieces whose
+ * system is not known, then fixed needles and hooks; or all in one, unnamed.
+ * Groups with nothing in them are left out.
+ */
+export function groupTools(tools: Tool[], by: GroupBy): ToolGroup[] {
+  const make = (key: string, label: string, list: Tool[]): ToolGroup => {
+    const sorted = [...list].sort(bySize);
+    return { key, label, tools: sorted, free: sorted.filter(isFree).length };
+  };
+  if (by === "none") return tools.length ? [{ key: "all", label: "", tools: [...tools], free: tools.filter(isFree).length }] : [];
+  const groups: ToolGroup[] = [];
+  if (by === "kind") {
+    const kinds = [...KIND_ORDER, ...new Set(tools.map((t) => t.kind).filter((k) => !KIND_ORDER.includes(k)))];
+    for (const kind of kinds) {
+      const list = tools.filter((t) => t.kind === kind);
+      if (list.length) groups.push(make(`kind:${kind}`, KIND_GROUP[kind] ?? kindLabel(kind), list));
+    }
+    return groups;
+  }
+  const known = new Set<string>(CONNECTORS.map((c) => c.key));
+  for (const c of CONNECTORS) {
+    const list = tools.filter((t) => systemOf(t) === c.key);
+    if (list.length) groups.push(make(`system:${c.key}`, c.label, list));
+  }
+  const unknown = tools.filter((t) => SYSTEM_KINDS.has(t.kind) && !known.has(systemOf(t)));
+  if (unknown.length) groups.push(make("system:unknown", "Interchangeable, system not known", unknown));
+  const fixed = tools.filter((t) => !SYSTEM_KINDS.has(t.kind));
+  if (fixed.length) groups.push(make("system:fixed", "Fixed needles and hooks", fixed));
+  return groups;
 }
 
 /** A number without trailing zeros: 4, 3.75, 2.5. */

@@ -8,6 +8,7 @@ export const CHECKS = [
   "__updateChecks",
   "__yarnStashChecks",
   "__toolChecks",
+  "__toolGroupChecks",
   "__projectChecks",
   "__yarnWeightChecks",
   "__needleSizeChecks",

@@ -5,6 +5,7 @@ import { showNotice } from "../notice";
 import {
   describe,
   filterTools,
+  groupTools,
   headline,
   isFiltering,
   isFree,
@@ -16,12 +17,14 @@ import {
   tipsFree,
   toolFacets,
   type Facet,
+  type GroupBy,
   type ToolFilter,
+  type ToolGroup,
 } from "./tool-filter";
 import { paintLazily } from "./lazy";
 import { money, toolsCost } from "./money";
 
-type Group = "use" | "kind" | "size" | "material" | "cableSize" | "connector" | "brand";
+type Group = "use" | "kind" | "size" | "material" | "cableSize" | "length" | "connector" | "brand";
 
 /** The filter groups down the side, in the order they are shown. */
 const GROUPS: { key: Group; title: string }[] = [
@@ -30,9 +33,32 @@ const GROUPS: { key: Group; title: string }[] = [
   { key: "size", title: "Size" },
   { key: "material", title: "Material" },
   { key: "cableSize", title: "Cable size" },
+  { key: "length", title: "Cable length" },
   { key: "connector", title: "System" },
   { key: "brand", title: "Brand" },
 ];
+
+/** How the cards are grouped, and which groups are folded, kept between visits. */
+const GROUP_BY_KEY = "tools:group-by";
+const FOLDED_KEY = "tools:folded";
+
+function readGroupBy(): GroupBy {
+  try {
+    const v = localStorage.getItem(GROUP_BY_KEY);
+    return v === "system" || v === "none" ? v : "kind";
+  } catch {
+    return "kind";
+  }
+}
+
+function readFolded(): Set<string> {
+  try {
+    const list = JSON.parse(localStorage.getItem(FOLDED_KEY) ?? "[]");
+    return new Set(Array.isArray(list) ? list.filter((k): k is string => typeof k === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
 
 /**
  * The needles and hooks screen: everything in the box, what each one is on,
@@ -40,6 +66,8 @@ const GROUPS: { key: Group; title: string }[] = [
  *
  * Laid out as the library and the stash are -- header, filters down the side,
  * a grid of cards -- with smaller cards, since a needle has no cover to show.
+ * The cards are grouped by kind or by system, each group folding away under
+ * its heading, or shown all in one grid.
  */
 export class ToolsView {
   private screen: HTMLElement;
@@ -48,6 +76,8 @@ export class ToolsView {
   private sets: ToolSet[] = [];
   private currency = "EUR";
   private filter: ToolFilter = {};
+  private groupBy: GroupBy = readGroupBy();
+  private folded: Set<string> = readFolded();
   private results!: HTMLElement;
   private searchBox!: HTMLInputElement;
 
@@ -63,6 +93,12 @@ export class ToolsView {
         <div class="lib-title"><h1>Needles &amp; hooks</h1><span class="stash-total" data-el="total"></span></div>
         <div class="lib-actions">
           <input class="search" type="search" placeholder="Search size, brand, project..." />
+          <label class="tool-group-by" title="Group the cards by kind or by system, or show them all in one grid">Group
+            <select data-el="group-by">
+              <option value="kind" ${this.groupBy === "kind" ? "selected" : ""}>By kind</option>
+              <option value="system" ${this.groupBy === "system" ? "selected" : ""}>By system</option>
+              <option value="none" ${this.groupBy === "none" ? "selected" : ""}>None</option>
+            </select></label>
           <button data-act="sets" class="ghost" title="Needles and hooks bought together, for one price">Sets</button>
           <button data-act="add" class="primary">+ Add needle or hook</button>
         </div>
@@ -80,7 +116,7 @@ export class ToolsView {
           <button class="ghost clear-filters" data-act="clear">Clear filters</button>
         </aside>
 
-        <main class="results tool-grid"></main>
+        <main class="results tool-results"></main>
       </div>
     `;
     this.screen.appendChild(this.root);
@@ -94,6 +130,16 @@ export class ToolsView {
     });
     this.root.addEventListener("change", (e) => {
       const input = e.target as HTMLInputElement;
+      if (input.dataset.el === "group-by") {
+        this.groupBy = input.value === "system" || input.value === "none" ? input.value : "kind";
+        try {
+          localStorage.setItem(GROUP_BY_KEY, this.groupBy);
+        } catch {
+          // Not kept: grouped so until the tab is left.
+        }
+        this.paint();
+        return;
+      }
       const group = input.dataset.filter as Group | undefined;
       if (!group) return;
       const ticked = [...this.root.querySelectorAll<HTMLInputElement>(`input[data-filter="${group}"]:checked`)].map(
@@ -146,6 +192,7 @@ export class ToolsView {
         this.root.querySelectorAll<HTMLInputElement>("input[data-filter]").forEach((i) => (i.checked = false));
         this.paint();
       }
+      if (act === "fold") this.fold(btn.dataset.key!);
       if (act === "free") await this.free(btn.dataset.id!);
       if (act === "remove") await this.remove(btn.dataset.id!);
       if (act === "open-project") {
@@ -187,7 +234,33 @@ export class ToolsView {
         </div>`;
       return;
     }
-    paintLazily(this.results, shown, (t) => cardHtml(t, this.currency));
+    const groups = groupTools(shown, this.groupBy);
+    if (this.groupBy === "none") {
+      this.results.innerHTML = `<div class="tool-grid"></div>`;
+      paintLazily(this.results.firstElementChild as HTMLElement, groups[0].tools, (t) => cardHtml(t, this.currency));
+      return;
+    }
+    this.results.innerHTML = groups.map((g) => groupHtml(g, this.folded.has(g.key))).join("");
+    for (const g of groups) {
+      if (this.folded.has(g.key)) continue;
+      const grid = this.results.querySelector<HTMLElement>(`.tool-grid[data-key="${g.key}"]`);
+      if (grid) paintLazily(grid, g.tools, (t) => cardHtml(t, this.currency));
+    }
+  }
+
+  /** Folds a group away under its heading, or opens it again; remembered. */
+  private fold(key: string): void {
+    if (this.folded.has(key)) this.folded.delete(key);
+    else this.folded.add(key);
+    try {
+      localStorage.setItem(FOLDED_KEY, JSON.stringify([...this.folded]));
+    } catch {
+      // Not kept: folded until the tab is left.
+    }
+    const scroll = this.results.scrollTop;
+    this.paint();
+    this.results.scrollTop = scroll;
+    this.results.querySelector<HTMLElement>(`[data-act="fold"][data-key="${key}"]`)?.focus();
   }
 
   /** Frees a tool from its project, from the card, without opening the form. */
@@ -222,6 +295,21 @@ export class ToolsView {
     }
     await this.reload();
   }
+}
+
+/** A group's heading, which folds it, with how many it holds and how many are free; then its grid. */
+function groupHtml(g: ToolGroup, folded: boolean): string {
+  const free = g.free === g.tools.length ? "all free" : g.free ? `${g.free} free` : "none free";
+  return `
+    <section class="tool-group${folded ? " folded" : ""}">
+      <button class="tool-group-head" data-act="fold" data-key="${escapeHtml(g.key)}" aria-expanded="${!folded}"
+        title="${folded ? "Show" : "Fold away"} ${escapeHtml(g.label.toLowerCase())}">
+        <span class="tool-group-caret" aria-hidden="true">${folded ? "▸" : "▾"}</span>
+        <span class="tool-group-name">${escapeHtml(g.label)}</span>
+        <span class="tool-group-count">${g.tools.length} · ${free}</span>
+      </button>
+      ${folded ? "" : `<div class="tool-grid" data-key="${escapeHtml(g.key)}"></div>`}
+    </section>`;
 }
 
 function facetHtml(group: Group, f: Facet, checked: boolean): string {

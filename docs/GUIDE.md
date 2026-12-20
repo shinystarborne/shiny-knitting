@@ -157,10 +157,20 @@ needles that differ by more than the size are still quick to enter.
 the project, and the project's name opens it. **Free it** on the card takes a
 tool off its project.
 
+**Groups.** **Group** in the header puts the cards under headings: **By kind**
+(circulars, tips, cables, double-pointed, straights, hooks, adapters), **By
+system** (each interchangeable system's tips, cables and adapters together,
+then pieces whose system is not known, then fixed needles and hooks) or
+**None** for one list. Each heading says how many it holds and how many are
+free ("2 · 1 free"). Clicking a heading folds that group away; it stays folded,
+and the choice of grouping stays, until changed.
+
 **Filters.** **Free** shows only what is not on a project. There are also
-**In use**, kind, size, material, cable size and brand. Boxes in one group widen
-the list (4 mm *or* 4.5 mm); different groups narrow it (4 mm *and* free). The
-search box matches size ("4mm"), brand, kind, material, project and notes.
+**In use**, kind, size, material, cable size, cable length, system and brand.
+Cable length covers cables and fixed circulars alike; system knows a piece by
+its brand when no system was chosen for it. Boxes in one group widen the list
+(4 mm *or* 4.5 mm); different groups narrow it (4 mm *and* free). The search
+box matches size ("4mm"), brand, kind, material, project and notes.
 
 ## Projects
 

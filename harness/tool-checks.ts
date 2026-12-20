@@ -118,9 +118,13 @@ export async function verifyTools() {
     box.dispatchEvent(new Event("change", { bubbles: true }));
   };
 
+  let groupedAs: string | null = null;
   try {
     pure(results, (await (window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string) => Promise<Tool[]> } }).__TAURI_INTERNALS__.invoke("list_tools")));
 
+    // One grid, in the backend's order: the groups have checks of their own (tool-group-checks).
+    groupedAs = localStorage.getItem("tools:group-by");
+    localStorage.setItem("tools:group-by", "none");
     tab("tools");
     await waitFor(() => cards().length === store.tools.length, "the tool cards");
     check(results, "the Needles & hooks tab lists every tool", cards().length === 6, `${cards().length}`);
@@ -307,6 +311,8 @@ export async function verifyTools() {
   } catch (err) {
     check(results, "the suite ran to completion", false, String((err as Error)?.message ?? err));
   } finally {
+    if (groupedAs === null) localStorage.removeItem("tools:group-by");
+    else localStorage.setItem("tools:group-by", groupedAs);
     document.querySelector<HTMLElement>(".modal-backdrop:not(.hidden) [data-act=\"cancel\"]")?.click();
     tab("patterns");
     await waitFor(() => !!document.querySelector(".library:not(.stash):not(.tools):not(.projects)"), "the library", 5000).catch(() => {});
