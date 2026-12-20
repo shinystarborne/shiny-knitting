@@ -4,6 +4,8 @@
 
 The betas after [1.1.0](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.1.0), newest first.
 
+- **[v1.2.0-beta.16](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.2.0-beta.16)** —
+  what a stash yarn could become: the library's patterns by its name, its weight or held double or triple, with the sizes there is enough for.
 - **[v1.2.0-beta.15](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.2.0-beta.15)** —
   the stash in sweaters: each yarn says roughly how many standard adult sweaters it makes, by its metres and weight.
 - **[v1.2.0-beta.14](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.2.0-beta.14)** —
