@@ -4,6 +4,8 @@
 
 The betas after [1.1.0](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.1.0), newest first.
 
+- **[v1.2.0-beta.18](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.2.0-beta.18)** —
+  a nudge on the wishlist: a yarn's weight, and how many sweaters of that weight the stash already holds.
 - **[v1.2.0-beta.17](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.2.0-beta.17)** —
   the whole stash in sweaters at the top of the Stash tab, or what a filter leaves; the top bar fits a narrow window.
 - **[v1.2.0-beta.16](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.2.0-beta.16)** —
