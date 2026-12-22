@@ -9,7 +9,7 @@
  *   window.__sweaterChecks()
  */
 import type { Yarn } from "../src/api";
-import { sweatersHow, sweatersIn, sweatersLine, sweatersOf, sweatersText } from "../src/views/sweaters";
+import { inStashText, sweatersHow, sweatersIn, sweatersLine, sweatersOf, sweatersText } from "../src/views/sweaters";
 import { WEIGHTS } from "../src/views/yarn-weight";
 
 interface CheckResult {
@@ -52,11 +52,21 @@ function pure(results: CheckResult[]): void {
   check(results, "the stash together, each yarn by its own weight", Math.abs(sweatersIn([amounts({ metresLeft: 1350, yarnWeightFamily: "dk" }), amounts({ metresLeft: 800, yarnWeightFamily: "fingering" }), amounts({ gramsLeft: 300 })]) - 2) < 1e-9);
 }
 
+/** What the wishlist form says of a weight the stash has already. */
+function nudge(results: CheckResult[]): void {
+  const dk = amounts({ metresLeft: 2700, gramsLeft: 1200, metresPerBall: 225, gramsPerBall: 100, yarnWeightFamily: "dk" });
+  const unnamed = amounts({ metresLeft: 5400, gramsLeft: 2400, metresPerBall: 225, gramsPerBall: 100 });
+  const sock = amounts({ metresLeft: 800, gramsLeft: 200, metresPerBall: 400, gramsPerBall: 100, yarnWeightFamily: "fingering" });
+  check(results, "a weight the stash has: how many sweaters, its yarns together", inStashText("dk", [dk, unnamed, sock]) === "DK in the stash: ≈ 6 sweaters", inStashText("dk", [dk, unnamed, sock]));
+  check(results, "…less than a sweater's worth, none, or no weight known: nothing", inStashText("fingering", [dk, sock]) === "" && inStashText("aran", [dk]) === "" && inStashText("", [dk, amounts({ gramsLeft: 6000 })]) === "");
+}
+
 export async function verifySweaters() {
   const results: CheckResult[] = [];
   const tab = (name: string) => (document.querySelector(`.tab-bar [data-tab="${name}"]`) as HTMLElement).click();
   try {
     pure(results);
+    nudge(results);
 
     tab("stash");
     await waitFor(() => document.querySelectorAll(".stash .card[data-open]").length > 0, "the stash cards");

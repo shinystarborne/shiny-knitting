@@ -3366,6 +3366,7 @@ fn row_to_wish(row: &rusqlite::Row) -> rusqlite::Result<Wish> {
         kind: row.get("kind")?,
         name: row.get("name")?,
         brand: row.get("brand")?,
+        yarn_weight: row.get("yarn_weight")?,
         amount: row.get("amount")?,
         price: row.get("price")?,
         url: row.get("url")?,
@@ -3422,8 +3423,8 @@ fn check_wish_links(conn: &Connection, input: &WishInput) -> AppResult<()> {
 pub fn insert_wish(conn: &Connection, id: &str, input: &WishInput) -> AppResult<Wish> {
     check_wish_links(conn, input)?;
     conn.execute(
-        "INSERT INTO wishlist (id, kind, name, amount, price, url, shop_id, project_id, notes, added_at, brand)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+        "INSERT INTO wishlist (id, kind, name, amount, price, url, shop_id, project_id, notes, added_at, brand, yarn_weight)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
         params![
             id,
             input.kind,
@@ -3435,7 +3436,8 @@ pub fn insert_wish(conn: &Connection, id: &str, input: &WishInput) -> AppResult<
             input.project_id,
             input.notes,
             now_ms(),
-            input.brand
+            input.brand,
+            input.yarn_weight
         ],
     )?;
     get_wish(conn, id)
@@ -3446,7 +3448,7 @@ pub fn update_wish(conn: &Connection, id: &str, input: &WishInput) -> AppResult<
     check_wish_links(conn, input)?;
     let changed = conn.execute(
         "UPDATE wishlist SET kind = ?2, name = ?3, amount = ?4, price = ?5, url = ?6,
-         shop_id = ?7, project_id = ?8, notes = ?9, brand = ?10
+         shop_id = ?7, project_id = ?8, notes = ?9, brand = ?10, yarn_weight = ?11
          WHERE id = ?1",
         params![
             id,
@@ -3458,7 +3460,8 @@ pub fn update_wish(conn: &Connection, id: &str, input: &WishInput) -> AppResult<
             input.shop_id,
             input.project_id,
             input.notes,
-            input.brand
+            input.brand,
+            input.yarn_weight
         ],
     )?;
     if changed == 0 {

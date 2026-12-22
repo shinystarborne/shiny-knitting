@@ -10,8 +10,9 @@
  * Run with the harness open:
  *   window.__shoppingChecks()
  */
-import type { Shop, Wish } from "../src/api";
-import { ballsIn, filterShops, filterWishes, shopForUrl, shopTagFacets, siteOf, toolStart, wishFacets, yarnStart } from "../src/views/shopping";
+import type { Shop, Wish, Yarn } from "../src/api";
+import { ballsIn, filterShops, filterWishes, shopForUrl, shopTagFacets, siteOf, toolStart, wishFacets, wishWeight, yarnStart } from "../src/views/shopping";
+import { inStashText } from "../src/views/sweaters";
 import { withoutBrand } from "../src/views/wish-form";
 import { keep } from "./keep";
 
@@ -42,6 +43,7 @@ type Store = {
     id: string;
     name: string;
     brand: string;
+    yarnWeight: string;
     url: string;
     shopId: string | null;
     projectId: string | null;
@@ -49,7 +51,7 @@ type Store = {
     gotAt: number | null;
     stashedAt: number | null;
   }[];
-  yarns: { id: string; name: string; brand: string; colourway: string; lots: { balls: number; boughtAt: number | null }[] }[];
+  yarns: { id: string; name: string; brand: string; colourway: string; yarnWeight: string; lots: { balls: number; boughtAt: number | null }[] }[];
   tools: { id: string; kind: string; sizeMm: number; cableCm: number; notes: string }[];
   covers: Map<string, unknown>;
 };
@@ -98,6 +100,11 @@ function pure(results: CheckResult[], shops: Shop[], wishes: Wish[]): void {
   check(results, "a yarn's colour is after its comma", ys({ name: "Alpaca, light grey mix", brand: "DROPS", amount: "6 balls" }) === "DROPS|Alpaca|light grey mix|6", ys({ name: "Alpaca, light grey mix", brand: "DROPS", amount: "6 balls" }));
   check(results, "…or after a shop's dash", ys({ name: "Air – Off White" }) === "|Air|Off White|0", ys({ name: "Air – Off White" }));
   check(results, "the brand is not said twice", ys({ name: "DROPS Air", brand: "DROPS" }) === "DROPS|Air||0", ys({ name: "DROPS Air", brand: "DROPS" }));
+  // A yarn's weight, for what the stash has of it.
+  const have = [{ name: "Air", brand: "DROPS", yarnWeightFamily: "aran" }, { name: "Alpaca", brand: "Rowan", yarnWeightFamily: "sport" }, { name: "Handspun", brand: "", yarnWeightFamily: "" }];
+  const weights = [["Merino DK, teal", ""], ["Air – Off White", "DROPS"], ["DROPS Air, Off White", ""], ["Air DK", "DROPS"], ["Alpaca, light grey", "DROPS"], ["Handspun", ""], ["", ""]].map(([name, brand]) => wishWeight({ name, brand }, have) || "none").join(" ");
+  check(results, "a weight is read from the name, else from the same yarn in the stash", weights === "dk aran aran dk none none none", weights);
+  check(results, "…and goes along into the stash", yarnStart(w({ name: "Air", yarnWeight: "super-chunky" })).yarnWeight === "Super chunky" && yarnStart(w({ name: "Air" })).yarnWeight === "");
   const kit = "Stylecraft Autumn CAL – Love Letters to Autumn – MadebyAnita Misty Moors Special DK Garnpaket";
   check(results, "a long part after a dash is more of the name", ys({ name: kit }) === `|${kit}||0`, ys({ name: kit }));
   const balls = ["6 balls", "6 x 50 g", "6 Knäuel", "6", "3 skeins", "500 g", ""].map(ballsIn).join(",");
@@ -214,6 +221,42 @@ export async function verifyShopping() {
     await waitFor(() => !!wishCard(added.id), "its card");
     check(results, "its card is first", wanted().split(",")[0] === added.id, wanted());
 
+    check(results, "…and the weight its name says", added.yarnWeight === "dk", added.yarnWeight);
+
+    // A yarn's weight, and what the stash has of it already.
+    const inStash = () => modal("wish-form")?.querySelector<HTMLElement>('[data-el="in-stash"]');
+    const weightRow = () => modal("wish-form")?.querySelector<HTMLElement>('[data-el="weight-row"]');
+    const stash = await invoke<Yarn[]>("list_yarns");
+    const sock = inStashText("fingering", stash);
+    (document.querySelector('.wishlist [data-act="add"]') as HTMLElement).click();
+    await waitFor(() => !!modal("wish-form"), "the form for a weight");
+    check(results, "a new yarn's weight is not known, and nothing is said of the stash", field("wish-form", "yarnWeight")!.value === "" && inStash()!.textContent === "" && !weightRow()!.hidden);
+    type("wish-form", "name", "Fancy fingering, blue");
+    check(results, "a weight in the name is taken, and the stash's sweaters in it said", field("wish-form", "yarnWeight")!.value === "fingering" && /^Fingering in the stash: ≈ [\d.]+ sweaters?$/.test(sock) && inStash()!.textContent === sock, `${inStash()!.textContent} / ${sock}`);
+    check(results, "…with what a sweater is taken to need", inStash()!.title === "A standard adult pullover in fingering takes about 1 600 m.", inStash()!.title);
+    type("wish-form", "yarnWeight", "jumbo");
+    check(results, "a weight the stash has little of says nothing", inStash()!.textContent === "");
+    type("wish-form", "name", "Fancy sock fingering, blue");
+    check(results, "a weight chosen by hand stays when the name changes", field("wish-form", "yarnWeight")!.value === "jumbo");
+    type("wish-form", "yarnWeight", "fingering");
+    type("wish-form", "kind", "pattern");
+    check(results, "only yarn has a weight", weightRow()!.hidden && inStash()!.textContent === "");
+    type("wish-form", "kind", "yarn");
+    check(results, "…back to yarn, it is there again", !weightRow()!.hidden && inStash()!.textContent === sock);
+    const weighed = store.wishes.length;
+    act("wish-form", "save-another");
+    await waitFor(() => store.wishes.length === weighed + 1 && field("wish-form", "name")?.value === "", "the next one");
+    const kept = store.wishes[store.wishes.length - 1];
+    check(results, "the weight is stored; the next item starts without one", kept.yarnWeight === "fingering" && field("wish-form", "yarnWeight")!.value === "" && inStash()!.textContent === "", kept.yarnWeight);
+    act("wish-form", "cancel");
+    await waitFor(() => !modal("wish-form"), "the form to close");
+    (wishCard(kept.id)!.querySelector(".wish-name") as HTMLElement).click();
+    await waitFor(() => !!modal("wish-form"), "the edit form for a weight");
+    check(results, "opened again, it has its weight", field("wish-form", "yarnWeight")!.value === "fingering" && inStash()!.textContent === sock);
+    act("wish-form", "cancel");
+    await waitFor(() => !modal("wish-form"), "the form to close");
+    store.wishes = store.wishes.filter((w) => w.id !== kept.id);
+
     // A shop chosen by hand is not changed by a link.
     (document.querySelector('.wishlist [data-act="add"]') as HTMLElement).click();
     await waitFor(() => !!modal("wish-form"), "the form again");
@@ -302,6 +345,7 @@ export async function verifyShopping() {
     check(results, "…and the shop, from the link", field("wish-form", "shop")!.value === "s1");
     check(results, "what was typed stays", field("wish-form", "amount")!.value === "6 balls");
     type("wish-form", "name", "Air, Off White");
+    type("wish-form", "yarnWeight", "aran");
     act("wish-form", "fetch");
     await waitFor(() => /Nothing new/.test(fetchStatus()?.textContent ?? ""), "the page to be read again");
     check(results, "reading it again replaces nothing typed", field("wish-form", "name")!.value === "Air, Off White");
@@ -331,6 +375,7 @@ export async function verifyShopping() {
     const yarnField = (f: string) => modal("yarn-form")!.querySelector<HTMLInputElement>(`[data-f="${f}"]`)!.value;
     check(results, "the yarn form is filled in from the wishlist", /from wishlist/.test(modal("yarn-form")!.querySelector("h2")?.textContent ?? ""));
     check(results, "…brand, name and colourway", yarnField("brand") === "DROPS" && yarnField("name") === "Air" && yarnField("colourway") === "Off White", `${yarnField("brand")}|${yarnField("name")}|${yarnField("colourway")}`);
+    check(results, "…its weight", yarnField("yarnWeight") === "Aran", yarnField("yarnWeight"));
     check(results, "…the balls bought, as its first lot", modal("yarn-form")!.querySelector<HTMLInputElement>('[data-lf="balls"]')?.value === "6");
     await waitFor(() => !!modal("yarn-form")!.querySelector('[data-el="photobox"].filled'), "the picture in the yarn form");
     check(results, "…and the picture", true);

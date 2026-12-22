@@ -1509,6 +1509,10 @@ pub struct Wish {
     /// The maker, as typed or as the shop's page gives it: "DROPS", "ChiaoGoo".
     #[serde(default)]
     pub brand: String,
+    /// A yarn's weight, one of `yarn::FAMILIES` by key; empty when not known,
+    /// and for anything that is not yarn.
+    #[serde(default)]
+    pub yarn_weight: String,
     /// How much, as typed: "5 balls", "500 g", "a pair".
     pub amount: String,
     /// The price, as typed, with its currency: "€4.95 a ball".
@@ -1568,6 +1572,8 @@ pub struct WishInput {
     pub name: String,
     #[serde(default)]
     pub brand: String,
+    #[serde(default)]
+    pub yarn_weight: String,
     #[serde(default)]
     pub amount: String,
     #[serde(default)]

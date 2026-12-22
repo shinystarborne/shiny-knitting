@@ -201,7 +201,7 @@ export class YarnForm {
             <input
               data-f="yarnWeight"
               list="yarn-weight-options"
-              value="${escapeAttr(base?.yarnWeight ?? "")}"
+              value="${escapeAttr(base?.yarnWeight ?? this.start?.yarnWeight ?? "")}"
               placeholder="e.g. DK, 100 m/100g, or 2/28"
             />
             <datalist id="yarn-weight-options">

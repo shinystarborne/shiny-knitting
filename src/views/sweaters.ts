@@ -6,7 +6,7 @@
  * A guide to what is there, never a pattern's amount.
  */
 import type { Yarn } from "../api";
-import { familyByMetres, grouped, per100gOf, WEIGHTS } from "./yarn-weight";
+import { familyByMetres, grouped, per100gOf, weightLabel, WEIGHTS } from "./yarn-weight";
 
 /** Grams a sweater takes, when only the grams are known. */
 export const SWEATER_GRAMS = 600;
@@ -52,6 +52,21 @@ export function sweatersIn(yarns: Amounts[]): number {
   return yarns.reduce((n, y) => n + (sweatersOf(y)?.count ?? 0), 0);
 }
 
+/** Sweaters of one weight the stash has to hold before more of it is worth a word: one whole one. */
+const PLENTY = 1;
+
+/**
+ * What the stash holds of a weight already, for a yarn about to be bought:
+ * "DK in the stash: ≈ 6 sweaters"; "" for less than a sweater's worth.
+ */
+export function inStashText(family: string, yarns: Amounts[]): string {
+  const count = sweatersIn(yarns.filter((y) => !!family && familyOf(y) === family));
+  return count >= PLENTY ? `${weightLabel(family)} in the stash: ${sweatersText(count)}` : "";
+}
+
+/** What a sweater in a weight is taken to need, for a tooltip. */
+export const sweaterTakes = (family: string): string => `A standard adult pullover in ${label(family)} takes about ${grouped(sweaterOf(family))} m.`;
+
 const FRACTIONS: [number, string][] = [
   [1 / 6, "⅙"],
   [1 / 4, "¼"],
@@ -90,5 +105,5 @@ export function sweatersLine(s: Sweaters | null): string {
 export function sweatersHow(s: Sweaters): string {
   return s.by === "grams"
     ? `By the weight, as the metres are not known: about ${SWEATER_GRAMS} g a sweater.`
-    : `A standard adult pullover in ${label(s.family)} takes about ${grouped(sweaterOf(s.family))} m.`;
+    : sweaterTakes(s.family);
 }

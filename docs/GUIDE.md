@@ -618,13 +618,19 @@ the site of one in the Shops tab, and **+ New shop…** in the shop picker adds
 one without leaving the form, named after the link's site. The
 filters down the side are Kind, Shop and For, each counting what is still
 wanted; with one shop or project ticked, a new item starts with it chosen.
+A yarn also has its **Yarn weight**, filled in from its name ("Merino DK") or
+from the same yarn in the stash, and changed by hand when neither is right.
+With it, the form says what the stash holds of that weight already, from a
+sweater's worth up: "DK in the stash: ≈ 6 sweaters", counted as on the
+[stash's cards](#yarn-stash).
+
 **✓ Got it** moves an item down to **Got**, dated, where it stays as a record
 of what was bought until it is removed; **Want again** puts it back.
 
 Yarn and needles that were got have **+ Add to stash** or **+ Add to needles**
 on their card. It opens the yarn or needle form filled in from the item: for
-yarn the brand, name and colourway ("Air, Off White" or "Air – Off White"),
-the balls bought as its first lot, dated, and the picture as its photo; for
+yarn the brand, name, weight and colourway ("Air, Off White" or "Air – Off
+White"), the balls bought as its first lot, dated, and the picture as its photo; for
 needles the kind, size and length read from the name ("4 mm circular, 60 cm",
 in English or German). Saving it marks the item **In the stash**.
 

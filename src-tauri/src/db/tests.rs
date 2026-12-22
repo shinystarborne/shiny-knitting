@@ -3246,6 +3246,16 @@ fn a_wish_refuses_a_shop_or_project_that_is_not_there() {
 }
 
 #[test]
+fn a_wished_for_yarn_keeps_its_weight() {
+    let conn = test_db();
+    let input = crate::models::WishInput { kind: "yarn".into(), name: "Alpaca".into(), yarn_weight: "sport".into(), ..Default::default() };
+    assert_eq!(insert_wish(&conn, "w1", &input).unwrap().yarn_weight, "sport");
+    let dk = crate::models::WishInput { yarn_weight: "dk".into(), ..input };
+    assert_eq!(update_wish(&conn, "w1", &dk).unwrap().yarn_weight, "dk");
+    assert_eq!(set_wish_got(&conn, "w1", true).unwrap().yarn_weight, "dk", "got, it is the same yarn");
+}
+
+#[test]
 fn shops_are_listed_by_name_whatever_the_case() {
     let conn = test_db();
     shop(&conn, "wollknoll");

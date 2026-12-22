@@ -1,6 +1,8 @@
 import { parsePrice, pricePerBall } from "./money";
-import { WISH_KINDS, type Shop, type ToolInput, type ToolKind, type Wish } from "../api";
+import { WISH_KINDS, type Shop, type ToolInput, type ToolKind, type Wish, type Yarn } from "../api";
 import { ballCount, ballsTimesGrams, numberBefore, trimTrailingSlashes, withoutPer100g } from "../text-scan";
+import { isNamed } from "./yarn-ideas";
+import { familyOf, weightLabel } from "./yarn-weight";
 
 /**
  * What the Shops and Wishlist tabs share: searching, the wishlist's filters,
@@ -179,6 +181,8 @@ export interface YarnStart {
   brand: string;
   name: string;
   colourway: string;
+  /** Its weight as the yarn form writes it, "DK"; "" when not known. */
+  yarnWeight: string;
   /** Balls bought, from the amount; 0 when it does not say. */
   balls: number;
   notes: string;
@@ -196,6 +200,15 @@ export interface YarnStart {
  * filled; the form shows the rest to be checked.
  */
 export function yarnStart(w: Wish): YarnStart {
+  const { name, colourway } = nameAndColour(w);
+  const balls = ballsIn(w.amount);
+  const deadstock = /100\s*g(?![a-z])/i.test(w.price);
+  const price = deadstock ? parsePrice(withoutPer100g(w.price)) : pricePerBall(w.price, balls);
+  return { brand: w.brand.trim(), name, colourway, yarnWeight: weightLabel(w.yarnWeight), balls, notes: w.notes, boughtAt: w.gotAt, price, deadstock };
+}
+
+/** A yarn item's name without its brand, and its colourway: "Alpaca" and "light grey mix". */
+function nameAndColour(w: Pick<Wish, "name" | "brand">): { name: string; colourway: string } {
   let name = w.name.trim();
   let colourway = "";
   const comma = name.indexOf(",");
@@ -212,10 +225,19 @@ export function yarnStart(w: Wish): YarnStart {
   const brand = w.brand.trim();
   // The brand is its own field, so it is not said twice.
   if (brand && name.toLowerCase().startsWith(`${brand.toLowerCase()} `)) name = name.slice(brand.length).trim();
-  const balls = ballsIn(w.amount);
-  const deadstock = /100\s*g(?![a-z])/i.test(w.price);
-  const price = deadstock ? parsePrice(withoutPer100g(w.price)) : pricePerBall(w.price, balls);
-  return { brand, name: name || w.name.trim(), colourway, balls, notes: w.notes, boughtAt: w.gotAt, price, deadstock };
+  return { name: name || w.name.trim(), colourway };
+}
+
+/**
+ * The weight of a yarn about to go on the wishlist, by its key: what its name
+ * says ("Merino DK"), else that of the same yarn in the stash; "" when
+ * neither tells.
+ */
+export function wishWeight(w: Pick<Wish, "name" | "brand">, stash: Pick<Yarn, "name" | "brand" | "yarnWeightFamily">[]): string {
+  const said = familyOf(w.name);
+  if (said) return said;
+  const { name } = nameAndColour(w);
+  return stash.find((y) => y.yarnWeightFamily && isNamed(`${w.brand} ${name}`, y))?.yarnWeightFamily ?? "";
 }
 
 /** How many balls an amount says: "6 balls", "6 x 50 g", "6 Knäuel", or just "6". */

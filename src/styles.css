@@ -3456,7 +3456,11 @@ button.link:hover { color: var(--bad-text); text-decoration-color: currentColor;
 
 .wish-form .field-row,
 .shop-form .field-row { grid-template-columns: 1fr 1fr; }
-.wish-form .wish-what { grid-template-columns: 170px 1fr; }
+.wish-form .wish-what,
+.wish-form .wish-weight { grid-template-columns: 170px 1fr; }
+.wish-form .wish-weight[hidden] { display: none; }
+/* On the line of the weight's box, beside it. */
+.wish-in-stash { align-self: end; margin: 0; padding: 9px 0; font-size: 13px; color: var(--info-text); }
 .wish-form .hint[hidden] { display: none; }
 .wish-form textarea { min-height: 70px; resize: vertical; }
 

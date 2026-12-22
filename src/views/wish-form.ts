@@ -1,9 +1,11 @@
-import { api, isLive, toBytes, WISH_KINDS, type LinkPreview, type Project, type Shop, type Wish, type WishInput, type WishKind } from "../api";
+import { api, isLive, toBytes, WISH_KINDS, type LinkPreview, type Project, type Shop, type Wish, type WishInput, type WishKind, type Yarn } from "../api";
 import { forgetWishPhoto, prepareChosenImage, wishPhotoUrl } from "../covers";
 import { askText, say } from "../dialogs";
 import { clickedOn, closeOnDispose, closestEl } from "../dom";
 import { showNotice } from "../notice";
-import { shopForUrl, siteOf } from "./shopping";
+import { shopForUrl, siteOf, wishWeight } from "./shopping";
+import { inStashText, sweaterTakes } from "./sweaters";
+import { WEIGHTS } from "./yarn-weight";
 
 /** The shop picker's "no shop" choice, and the one that adds a shop. */
 const NO_SHOP = "";
@@ -20,7 +22,9 @@ export type WishTemplate = Partial<Pick<WishInput, "kind" | "shopId" | "projectI
  * picture, and fills in whichever of those are still empty: nothing typed is
  * ever replaced. The link also picks its shop, when it is on one in the Shops
  * tab and no shop was chosen yet. A picture can be pasted, dropped or chosen
- * as well, like a yarn's. "Save and add another" keeps the kind, shop and
+ * as well, like a yarn's. A yarn has its weight, filled in from its name or
+ * the same yarn in the stash until one is chosen, and with it the form says
+ * what the stash holds of that weight already. "Save and add another" keeps the kind, shop and
  * project, since a shopping trip is usually several things from one place.
  */
 export class WishForm {
@@ -33,6 +37,10 @@ export class WishForm {
   private projects: Project[] = [];
   /** The shop was chosen by hand, so a pasted link leaves it alone. */
   private shopChosen = false;
+  /** What is in the stash, for a yarn's weight and how much of it there is already. */
+  private stash: Yarn[] = [];
+  /** The weight was chosen by hand, so the name leaves it alone. */
+  private weightChosen = false;
   /** A picture waiting for the save, already downscaled. */
   private pendingPhoto: Blob | null = null;
   private pendingPhotoUrl: string | null = null;
@@ -57,14 +65,18 @@ export class WishForm {
       unread = true;
       return [];
     };
-    const [shops, projects] = await Promise.all([
+    const [shops, projects, stash] = await Promise.all([
       api.listShops().catch(() => none<Shop>()),
       api.listProjects().catch(() => none<Project>()),
+      // Unread, the form only says nothing about the stash.
+      api.listYarns({}).catch(() => [] as Yarn[]),
     ]);
     if (unread) showNotice("The shops or projects could not be read just now: the lists here may be missing some.");
     const e = this.editing;
     this.shops = shops;
     this.projects = projects.filter((p) => isLive(p.status) || p.id === e?.projectId);
+    this.stash = stash;
+    this.weightChosen = !!e?.yarnWeight;
     this.shopChosen = !!(e?.shopId ?? this.template.shopId);
     this.fetchedUrl = e?.url ?? "";
 
@@ -121,6 +133,16 @@ export class WishForm {
                 <input data-f="price" value="${escapeAttr(e?.price ?? this.template.price ?? "")}" placeholder="e.g. €3.95 a ball" />
               </label>
             </div>
+            <div class="field-row wish-weight" data-el="weight-row" hidden>
+              <label class="field">
+                <span>Yarn weight</span>
+                <select data-f="yarnWeight">
+                  <option value="">Not known</option>
+                  ${WEIGHTS.map((w) => `<option value="${w.key}" ${w.key === e?.yarnWeight ? "selected" : ""}>${escapeHtml(w.label)}</option>`).join("")}
+                </select>
+              </label>
+              <p class="wish-in-stash" data-el="in-stash" role="status"></p>
+            </div>
           </div>
         </div>
 
@@ -157,6 +179,7 @@ export class WishForm {
     `;
     this.root.addEventListener("click", this.onClick);
     this.root.addEventListener("change", this.onChange);
+    this.root.addEventListener("input", this.onInput);
     this.root.addEventListener("keydown", this.onKey);
     document.addEventListener("paste", this.onPaste);
     const url = this.field("url");
@@ -169,6 +192,7 @@ export class WishForm {
       this.shopFromLink();
       void this.fetchDetails(false);
     }
+    this.weightFromName();
     this.bindPhotoBox();
     void this.paintPhoto();
     (e ? this.field("name") : url).focus();
@@ -191,6 +215,32 @@ export class WishForm {
     hint.textContent = shop ? `${shop.name}, from the link.` : "";
     hint.hidden = !shop;
   }
+
+  // ---------- a yarn's weight, and what the stash has of it ----------
+
+  /** The name picks the weight, unless one was chosen by hand. */
+  private weightFromName(): void {
+    if (!this.weightChosen) {
+      this.field<HTMLSelectElement>("yarnWeight").value = wishWeight({ name: this.field("name").value, brand: this.field("brand").value }, this.stash);
+    }
+    this.sayInStash();
+  }
+
+  /** Under a yarn still to get: what the stash holds of its weight, from a sweater's worth up. */
+  private sayInStash(): void {
+    const yarn = this.field<HTMLSelectElement>("kind").value === "yarn";
+    this.root.querySelector<HTMLElement>('[data-el="weight-row"]')!.hidden = !yarn;
+    const weight = this.field<HTMLSelectElement>("yarnWeight").value;
+    const el = this.root.querySelector<HTMLElement>('[data-el="in-stash"]')!;
+    const text = yarn && !this.editing?.gotAt ? inStashText(weight, this.stash) : "";
+    el.textContent = text;
+    el.title = text ? sweaterTakes(weight) : "";
+  }
+
+  private onInput = (e: Event): void => {
+    const f = (e.target as HTMLElement).dataset.f;
+    if (f === "name" || f === "brand") this.weightFromName();
+  };
 
   // ---------- reading the link ----------
 
@@ -248,6 +298,7 @@ export class WishForm {
     put("brand", preview.brand, "brand");
     put("name", withoutBrand(preview.title, this.field("brand").value), "name");
     put("price", preview.price, "price");
+    this.weightFromName();
     // The link stays as pasted, even when the shop redirected it: a shop
     // sends a sold-out item to its category page, which is not the item.
     this.shopFromLink();
@@ -350,6 +401,8 @@ export class WishForm {
 
   private onChange = (e: Event): void => {
     const target = e.target as HTMLElement;
+    if (target.dataset.f === "yarnWeight") this.weightChosen = true;
+    if (target.dataset.f === "yarnWeight" || target.dataset.f === "kind") this.sayInStash();
     if (target.dataset.f !== "shop") return;
     const select = target as HTMLSelectElement;
     if (select.value === NEW_SHOP) {
@@ -431,6 +484,7 @@ export class WishForm {
       kind: value("kind") as WishKind,
       name: value("name"),
       brand: value("brand"),
+      yarnWeight: value("kind") === "yarn" ? value("yarnWeight") : "",
       amount: value("amount"),
       price: value("price"),
       url: value("url"),
@@ -465,6 +519,8 @@ export class WishForm {
       if (another) {
         // The kind, shop and project stay; the rest is the next thing's.
         for (const name of ["name", "brand", "amount", "price", "url", "notes"]) this.field(name).value = "";
+        this.weightChosen = false;
+        this.weightFromName();
         this.pendingPhoto = null;
         this.photoRemoved = false;
         this.fetchedUrl = "";
@@ -504,6 +560,7 @@ export class WishForm {
     this.fetchToken++;
     this.root.removeEventListener("click", this.onClick);
     this.root.removeEventListener("change", this.onChange);
+    this.root.removeEventListener("input", this.onInput);
     this.root.removeEventListener("keydown", this.onKey);
     document.removeEventListener("paste", this.onPaste);
     if (this.pendingPhotoUrl) URL.revokeObjectURL(this.pendingPhotoUrl);

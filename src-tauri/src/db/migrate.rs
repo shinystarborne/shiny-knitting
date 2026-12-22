@@ -46,6 +46,7 @@ pub(super) const STEPS: &[(&str, fn(&Connection) -> AppResult<()>)] = &[
     ("lot_bought_grams", lot_bought_grams),
     ("pattern_yarn_needs", pattern_yarn_needs),
     ("counters_without_pattern", counters_without_pattern),
+    ("wish_yarn_weight", wish_yarn_weight),
 ];
 
 /// Each step in a transaction of its own: one that fails partway (a disk
@@ -959,6 +960,11 @@ fn counters_without_pattern(conn: &Connection) -> AppResult<()> {
         )?;
     }
     Ok(())
+}
+
+/// The weight of a yarn on the wishlist.
+fn wish_yarn_weight(conn: &Connection) -> AppResult<()> {
+    add_column(conn, "wishlist", "yarn_weight", "TEXT NOT NULL DEFAULT ''")
 }
 
 /// The size knitted from a pattern.

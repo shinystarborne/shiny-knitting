@@ -527,7 +527,7 @@ function seed() {
     { id: "s3", name: "The yarn shop in town", url: "", comment: "Saturday mornings only.", tags: ["needles"], addedAt: now - 1000 },
   ];
   const wish = (id, fields) => ({
-    id, kind: "yarn", name: "", brand: "", amount: "", price: "", url: "", shopId: null, projectId: null, notes: "", photoPath: "", gotAt: null, stashedAt: null, addedAt: now, ...fields,
+    id, kind: "yarn", name: "", brand: "", yarnWeight: "", amount: "", price: "", url: "", shopId: null, projectId: null, notes: "", photoPath: "", gotAt: null, stashedAt: null, addedAt: now, ...fields,
   });
   store.wishes = [
     wish("w1", { name: "Drops Alpaca, light grey mix", amount: "6 balls", price: "€3.95 a ball", url: "https://www.wolle-roedel.com/drops-alpaca", shopId: "s1", projectId: "pr2", addedAt: now - 4000 }),
@@ -642,6 +642,7 @@ function cleanWish(input) {
     kind,
     name,
     brand: oneLine(input.brand, 80),
+    yarnWeight: kind === "yarn" && YARN_FAMILIES.some(([key]) => key === input.yarnWeight) ? input.yarnWeight : "",
     amount: oneLine(input.amount, 80),
     price: oneLine(input.price, 80),
     url: webAddress(input.url),

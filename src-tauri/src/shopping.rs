@@ -130,7 +130,11 @@ pub fn clean_wish(input: WishInput) -> Result<WishInput, AppError> {
     if name.is_empty() {
         return Err(AppError::Message("Item name needed.".to_string()));
     }
+    // Only yarn has a weight, and only one the weight table knows is kept.
+    let weight = input.yarn_weight.trim();
+    let known = kind == "yarn" && crate::yarn::FAMILIES.iter().any(|(key, ..)| *key == weight);
     Ok(WishInput {
+        yarn_weight: if known { weight.to_string() } else { String::new() },
         kind,
         name,
         brand: line(&input.brand, 80),
@@ -327,5 +331,16 @@ mod tests {
         assert_eq!(ok.url, "https://drops.com/alpaca");
         assert_eq!(ok.shop_id, None, "a blank shop is no shop");
         assert_eq!(ok.project_id.as_deref(), Some("pr1"));
+    }
+
+    #[test]
+    fn only_yarn_has_a_weight_and_only_a_known_one() {
+        let weight = |kind: &str, weight: &str| {
+            clean_wish(WishInput { kind: kind.into(), name: "Alpaca".into(), yarn_weight: weight.into(), ..Default::default() }).unwrap().yarn_weight
+        };
+        assert_eq!(weight("Yarn", " super-chunky "), "super-chunky");
+        assert_eq!(weight("yarn", ""), "", "not known");
+        assert_eq!(weight("yarn", "very thick"), "");
+        assert_eq!(weight("tool", "dk"), "");
     }
 }

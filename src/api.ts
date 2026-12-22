@@ -1149,6 +1149,8 @@ export interface Wish {
   kind: WishKind;
   name: string;
   brand: string;
+  /** A yarn's weight, by its key ("dk"); "" when not known, and for anything else. */
+  yarnWeight: string;
   /** As typed: "5 balls", "500 g". */
   amount: string;
   /** As typed, with its currency. */
@@ -1170,7 +1172,7 @@ export interface Wish {
   addedAt: number;
 }
 
-export type WishInput = Pick<Wish, "kind" | "name" | "brand" | "amount" | "price" | "url" | "shopId" | "projectId" | "notes">;
+export type WishInput = Pick<Wish, "kind" | "name" | "brand" | "yarnWeight" | "amount" | "price" | "url" | "shopId" | "projectId" | "notes">;
 
 /** What a shop's page says about the thing on it; "" for what it does not say. */
 export interface LinkPreview {
