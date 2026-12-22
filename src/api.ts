@@ -108,6 +108,15 @@ export interface Counter {
   position: number;
   /** The key that counts this counter alone (a physical key code), or "". */
   hotkey: string;
+  /** The rows it decreases on; `every` 0 when it has none. */
+  decreases: Decreases;
+}
+
+/** A decrease every `every` rows from the row after `after`, `times` times (0: to the counter's last row). */
+export interface Decreases {
+  every: number;
+  after: number;
+  times: number;
 }
 
 /** The keys that count a row up and back down. Physical key codes. */
@@ -121,6 +130,7 @@ export interface CounterInput {
   target: number;
   enabled: boolean;
   excludedFromTotal: boolean;
+  decreases: Decreases;
 }
 
 /**
@@ -1557,8 +1567,10 @@ export const api = {
   listCounters: (patternId: string, projectId: string | null = null) => invoke<Counter[]>("list_counters", { patternId, projectId }),
   addCounter: (patternId: string, projectId: string | null, input: CounterInput) =>
     invoke<Counter>("add_counter", { patternId, projectId, input }),
-  updateCounter: (id: string, name: string, target: number, excludedFromTotal: boolean) =>
-    invoke<void>("update_counter", { id, name, target, excludedFromTotal }),
+  updateCounter: (id: string, name: string, target: number, excludedFromTotal: boolean, decreases: Decreases) =>
+    invoke<void>("update_counter", { id, name, target, excludedFromTotal, decreases }),
+  /** The same counter again, after it: its rows and decreases, counting from 0, switched off. */
+  duplicateCounter: (id: string) => invoke<Counter>("duplicate_counter", { id }),
   setCounterEnabled: (patternId: string, projectId: string | null, id: string, enabled: boolean) =>
     invoke<CountOutcome>("set_counter_enabled", { patternId, projectId, id, enabled }),
   countRows: (patternId: string, projectId: string | null, delta: number) =>

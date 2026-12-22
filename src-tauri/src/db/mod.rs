@@ -5,7 +5,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::models::{
     Annotation, AnnotationInput, AnnotationKind, AppError, AppResult, Bookmark, Counter,
-    CounterInput, HighlightSettings, PageRotation, Pattern, PatternInput, Pin, PinInput, PinPlacement, Progress,
+    CounterInput, Decreases, HighlightSettings, PageRotation, Pattern, PatternInput, Pin, PinInput, PinPlacement, Progress,
     Tool, ToolInput, ToolSet, ToolSetInput, Yarn, YarnInput, KnitSession, YarnLot, DIFFICULTIES, FinishInput, Project,
     ProjectInput, ProjectYarn, BoardItem, BoardItemInput, BoardItemPatch, BOARD_KINDS,
     tidy_status, is_live, BoardPicture, InspirationBoard, PROJECT_STATUSES, Shop, ShopInput, Wish,
@@ -899,6 +899,7 @@ fn row_to_counter(row: &rusqlite::Row) -> rusqlite::Result<Counter> {
         excluded_from_total: row.get::<_, i64>("excluded_from_total")? != 0,
         position: row.get("position")?,
         hotkey: row.get("hotkey")?,
+        decreases: Decreases { every: row.get("dec_every")?, after: row.get("dec_after")?, times: row.get("dec_times")? },
     })
 }
 
@@ -917,6 +918,7 @@ pub fn add_counter(
             return Err(AppError::NotFound("That pattern no longer exists.".to_string()));
         }
     }
+    let decreases = input.decreases.clean();
     let id = uuid::Uuid::new_v4().to_string();
     let position: i64 = conn.query_row(
         "SELECT COALESCE(MAX(position), -1) + 1 FROM counters WHERE pattern_id = ?1 AND project_id = ?2",
@@ -925,8 +927,8 @@ pub fn add_counter(
     )?;
     conn.execute(
         "INSERT INTO counters
-           (id, pattern_id, project_id, name, target, current, enabled, excluded_from_total, position)
-         VALUES (?1,?2,?3,?4,?5,0,?6,?7,?8)",
+           (id, pattern_id, project_id, name, target, current, enabled, excluded_from_total, position, dec_every, dec_after, dec_times)
+         VALUES (?1,?2,?3,?4,?5,0,?6,?7,?8,?9,?10,?11)",
         params![
             id,
             pattern_id,
@@ -935,7 +937,10 @@ pub fn add_counter(
             input.target,
             input.enabled as i64,
             input.excluded_from_total as i64,
-            position
+            position,
+            decreases.every,
+            decreases.after,
+            decreases.times
         ],
     )?;
     Ok(Counter {
@@ -949,7 +954,55 @@ pub fn add_counter(
         excluded_from_total: input.excluded_from_total,
         position,
         hotkey: String::new(),
+        decreases,
     })
+}
+
+/// The same counter again, right after it: its rows and its decreases, under
+/// the next number free ("Sleeve", "Sleeve 2"). It counts from 0 and is
+/// switched off until its turn, so the rows of the one being knitted are not
+/// counted on it too; its key stays the first one's, as a key counts one.
+pub fn duplicate_counter(conn: &Connection, id: &str) -> AppResult<Counter> {
+    let of = conn
+        .query_row("SELECT * FROM counters WHERE id = ?1", params![id], row_to_counter)
+        .optional()?
+        .ok_or_else(|| AppError::NotFound(format!("No counter with id {id}.")))?;
+    let taken: Vec<String> = list_counters(conn, &of.pattern_id, &of.project_id)?.into_iter().map(|c| c.name).collect();
+    // "Sleeve 2" goes on to "Sleeve 3"; a name without a number starts at 2.
+    let (stem, mut n) = match of.name.rsplit_once(' ').map(|(stem, n)| (stem, n.parse::<u32>())) {
+        Some((stem, Ok(n))) if !stem.is_empty() => (stem, n.saturating_add(1)),
+        _ => (of.name.as_str(), 2),
+    };
+    let mut name = format!("{stem} {n}");
+    while taken.contains(&name) && n < u32::MAX {
+        n += 1;
+        name = format!("{stem} {n}");
+    }
+    let new_id = uuid::Uuid::new_v4().to_string();
+    let tx = conn.unchecked_transaction()?;
+    tx.execute(
+        "UPDATE counters SET position = position + 1 WHERE pattern_id = ?1 AND project_id = ?2 AND position > ?3",
+        params![of.pattern_id, of.project_id, of.position],
+    )?;
+    tx.execute(
+        "INSERT INTO counters
+           (id, pattern_id, project_id, name, target, current, enabled, excluded_from_total, position, dec_every, dec_after, dec_times)
+         VALUES (?1,?2,?3,?4,?5,0,0,?6,?7,?8,?9,?10)",
+        params![
+            new_id,
+            of.pattern_id,
+            of.project_id,
+            name,
+            of.target,
+            of.excluded_from_total as i64,
+            of.position + 1,
+            of.decreases.every,
+            of.decreases.after,
+            of.decreases.times
+        ],
+    )?;
+    tx.commit()?;
+    Ok(conn.query_row("SELECT * FROM counters WHERE id = ?1", params![new_id], row_to_counter)?)
 }
 
 /// Gives a counter its own key, or takes it away with an empty string.
@@ -967,10 +1020,12 @@ pub fn update_counter(
     name: &str,
     target: i64,
     excluded: bool,
+    decreases: Decreases,
 ) -> AppResult<()> {
+    let d = decreases.clean();
     let changed = conn.execute(
-        "UPDATE counters SET name=?2, target=?3, excluded_from_total=?4 WHERE id=?1",
-        params![id, name, target, excluded as i64],
+        "UPDATE counters SET name=?2, target=?3, excluded_from_total=?4, dec_every=?5, dec_after=?6, dec_times=?7 WHERE id=?1",
+        params![id, name, target, excluded as i64, d.every, d.after, d.times],
     )?;
     if changed == 0 {
         return Err(AppError::NotFound(format!("No counter with id {id}.")));
@@ -1177,8 +1232,8 @@ fn ensure_project_counter(conn: &Connection, pattern_id: &str, project_id: &str)
     };
     for c in own {
         tx.execute(
-            "INSERT INTO counters (id, pattern_id, project_id, name, target, current, enabled, excluded_from_total, position, hotkey)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
+            "INSERT INTO counters (id, pattern_id, project_id, name, target, current, enabled, excluded_from_total, position, hotkey, dec_every, dec_after, dec_times)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
             params![
                 uuid::Uuid::new_v4().to_string(),
                 pattern_id,
@@ -1189,7 +1244,10 @@ fn ensure_project_counter(conn: &Connection, pattern_id: &str, project_id: &str)
                 c.enabled as i64,
                 c.excluded_from_total as i64,
                 c.position,
-                c.hotkey
+                c.hotkey,
+                c.decreases.every,
+                c.decreases.after,
+                c.decreases.times
             ],
         )?;
     }
@@ -1256,9 +1314,21 @@ pub(crate) fn carry_counts(conn: &Connection, project_id: &str, from: &str, to: 
         .collect::<Result<_, _>>()?;
     for c in own.into_iter().filter(|c| !have.contains(&c.name)) {
         conn.execute(
-            "INSERT INTO counters (id, pattern_id, project_id, name, target, current, enabled, excluded_from_total, position, hotkey)
-             VALUES (?1,?2,?3,?4,?5,0,?6,?7,?8,'')",
-            params![uuid::Uuid::new_v4().to_string(), to, project_id, c.name, c.target, c.enabled as i64, c.excluded_from_total as i64, next],
+            "INSERT INTO counters (id, pattern_id, project_id, name, target, current, enabled, excluded_from_total, position, hotkey, dec_every, dec_after, dec_times)
+             VALUES (?1,?2,?3,?4,?5,0,?6,?7,?8,'',?9,?10,?11)",
+            params![
+                uuid::Uuid::new_v4().to_string(),
+                to,
+                project_id,
+                c.name,
+                c.target,
+                c.enabled as i64,
+                c.excluded_from_total as i64,
+                next,
+                c.decreases.every,
+                c.decreases.after,
+                c.decreases.times
+            ],
         )?;
         next += 1;
     }

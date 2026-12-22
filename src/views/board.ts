@@ -171,6 +171,8 @@ const TOOLBAR: { kind: BoardKind; html: string; tabs?: Tab[] }[] = [
 
 /** The width a counter's or timer's card is laid out at, then zoomed to its card's size. */
 const FIT_W = 280;
+/** The least it is zoomed to: low enough for a small card with several counters to show all of them. */
+const MIN_FIT = 0.15;
 
 /** The calculators a project's board can open, to save their result onto it. */
 export const BOARD_CALCULATORS: { key: string; label: string }[] = [
@@ -1345,13 +1347,13 @@ export class Board {
     const natural = Math.max(1, fit.offsetHeight);
     const byWidth = card.clientWidth / FIT_W;
     const open = !!fit.querySelector(".counter.settings-open");
-    let zoom = Math.max(0.3, Math.min(4, open ? byWidth : Math.min(byWidth, card.clientHeight / natural)));
+    let zoom = Math.max(MIN_FIT, Math.min(4, open ? byWidth : Math.min(byWidth, card.clientHeight / natural)));
     fit.style.zoom = String(zoom);
     // Small, its words wrap a little otherwise and it grows: made to fit as it then is.
-    for (let i = 0; i < 3 && !open && zoom > 0.3; i++) {
+    for (let i = 0; i < 3 && !open && zoom > MIN_FIT; i++) {
       const tall = fit.offsetHeight * zoom;
       if (tall <= card.clientHeight + 0.5) break;
-      zoom = Math.max(0.3, (zoom * card.clientHeight) / tall);
+      zoom = Math.max(MIN_FIT, (zoom * card.clientHeight) / tall);
       fit.style.zoom = String(zoom);
     }
     card.classList.toggle("fit-scrolls", open);

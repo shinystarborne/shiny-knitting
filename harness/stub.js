@@ -1282,6 +1282,13 @@ function progressOf(patternId, projectId) {
   return pr;
 }
 
+/** `Decreases::clean`: whole numbers, none of them below 0, and nothing at all without `every`. */
+function cleanDecreases(d) {
+  const n = (v, max) => Math.min(max, Math.max(0, Math.trunc(Number(v) || 0)));
+  const every = n(d?.every, 10000);
+  return every ? { every, after: n(d.after, 1000000), times: n(d.times, 10000) } : { every: 0, after: 0, times: 0 };
+}
+
 /** The whole counting state, as `count_rows` returns it. */
 function outcome(patternId, projectId) {
   const pr = progressOf(patternId, projectId);
@@ -1289,7 +1296,7 @@ function outcome(patternId, projectId) {
     patternId,
     projectId: projectId || "",
     totalRows: pr.totalRows,
-    counters: clone(scopedCounters(patternId, projectId).map((c) => ({ projectId: "", ...c }))),
+    counters: clone(scopedCounters(patternId, projectId).map((c) => ({ projectId: "", decreases: cleanDecreases(), ...c }))),
   };
 }
 /** As db::record_use: grams of a yarn used, with the metres they come to by its ball band. */
@@ -1613,7 +1620,7 @@ const handlers = {
   // return the whole outcome.
   list_counters: ({ patternId, projectId }) => {
     ensureProjectCounter(patternId, projectId);
-    return clone(scopedCounters(patternId, projectId).map((c) => ({ projectId: "", ...c })));
+    return clone(scopedCounters(patternId, projectId).map((c) => ({ projectId: "", decreases: cleanDecreases(), ...c })));
   },
   add_counter: ({ patternId, projectId, input }) => {
     ensureProjectCounter(patternId, projectId);
@@ -1628,6 +1635,7 @@ const handlers = {
       excludedFromTotal: input.excludedFromTotal,
       position: scopedCounters(patternId, projectId).length,
       hotkey: "",
+      decreases: cleanDecreases(input.decreases),
     };
     store.counters.push(c);
     return clone(c);
@@ -1678,9 +1686,22 @@ const handlers = {
     store.hiddenTabs = kept;
     return [...kept];
   },
-  update_counter: ({ id, name, target, excludedFromTotal }) => {
+  update_counter: ({ id, name, target, excludedFromTotal, decreases }) => {
     const c = requireCounter(id);
-    Object.assign(c, { name, target, excludedFromTotal });
+    Object.assign(c, { name, target, excludedFromTotal, decreases: cleanDecreases(decreases) });
+  },
+  // As db::duplicate_counter: after the one it is a copy of, from 0, off, without its key.
+  duplicate_counter: ({ id }) => {
+    const c = requireCounter(id);
+    const same = scopedCounters(c.patternId, c.projectId);
+    const [, base, n] = /^(.*?)(?: (\d+))?$/.exec(c.name);
+    let next = n && base ? Number(n) + 1 : 2;
+    const stem = n && base ? base : c.name;
+    while (same.some((x) => x.name === `${stem} ${next}`)) next++;
+    for (const x of same) if (x.position > c.position) x.position++;
+    const copy = { ...clone(c), id: `c${store.nextId++}`, name: `${stem} ${next}`, current: 0, enabled: false, hotkey: "", position: c.position + 1 };
+    store.counters.push(copy);
+    return clone(copy);
   },
   set_counter_enabled: ({ patternId, projectId, id, enabled }) => {
     const c = requireCounter(id);

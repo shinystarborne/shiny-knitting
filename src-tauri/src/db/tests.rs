@@ -61,7 +61,7 @@ fn enabled_counter(conn: &Connection, pattern_id: &str, name: &str, target: i64)
             name: name.to_string(),
             target,
             enabled: true,
-            excluded_from_total: false,
+            excluded_from_total: false, ..Default::default()
         },
     )
     .expect("add counter")
@@ -693,7 +693,7 @@ fn a_disabled_counter_stays_put_while_the_total_moves() {
             name: "Set aside".to_string(),
             target: 0,
             enabled: false,
-            excluded_from_total: false,
+            excluded_from_total: false, ..Default::default()
         },
     )
     .unwrap();
@@ -792,7 +792,7 @@ fn an_excluded_counter_leaves_the_total_alone() {
             name: "Setup row".to_string(),
             target: 0,
             enabled: false,
-            excluded_from_total: true,
+            excluded_from_total: true, ..Default::default()
         },
     )
     .unwrap();
@@ -829,12 +829,12 @@ fn counters_can_be_renamed_switched_reset_and_deleted() {
             name: "Draft".to_string(),
             target: 0,
             enabled: true,
-            excluded_from_total: false,
+            excluded_from_total: false, ..Default::default()
         },
     )
     .unwrap();
 
-    update_counter(&conn, &c.id, "Final", 20, false).unwrap();
+    update_counter(&conn, &c.id, "Final", 20, false, Default::default()).unwrap();
     let stored = &list_counters(&conn, &p.id, "").unwrap()[0];
     assert_eq!(stored.name, "Final");
     assert_eq!(stored.target, 20);
@@ -855,7 +855,7 @@ fn a_missing_counter_is_an_error() {
     // The UI removes the row first, so a silent success would leave a button
     // wired to something that no longer exists.
     let conn = test_db();
-    assert!(update_counter(&conn, "gone", "x", 0, false).is_err());
+    assert!(update_counter(&conn, "gone", "x", 0, false, Default::default()).is_err());
     assert!(set_counter_enabled(&conn, "gone", true).is_err());
     assert!(reset_counter(&conn, "gone").is_err());
     assert!(delete_counter(&conn, "gone").is_err());
@@ -1075,7 +1075,7 @@ fn counter_ordering_follows_insertion() {
                 name: name.to_string(),
                 target: 0,
                 enabled: false,
-                excluded_from_total: false,
+                excluded_from_total: false, ..Default::default()
             },
         )
         .unwrap();
@@ -2560,7 +2560,7 @@ fn two_projects_from_one_pattern_each_count_their_own_rows() {
     count_one(&conn, &mine[0].id, 3).unwrap();
     assert_eq!(get_progress(&conn, &p.id, &me.id).unwrap().total_rows, 3, "a counter moves its own project's total");
     assert_eq!(get_progress(&conn, &p.id, &mum.id).unwrap().total_rows, 12, "and not the other's");
-    let added = add_counter(&conn, &p.id, &me.id, &CounterInput { name: "Body".into(), target: 0, enabled: true, excluded_from_total: false }).unwrap();
+    let added = add_counter(&conn, &p.id, &me.id, &CounterInput { name: "Body".into(), target: 0, enabled: true, excluded_from_total: false, ..Default::default() }).unwrap();
     assert_eq!(added.project_id, me.id);
     assert_eq!(list_counters(&conn, &p.id, &mum.id).unwrap().len(), 1, "a counter added to one project is that project's");
     set_total_rows(&conn, &p.id, &me.id, 0).unwrap();
@@ -2579,13 +2579,13 @@ fn a_project_without_a_pattern_counts_its_rows_and_keeps_them_when_one_is_put_on
     let hat = project(&conn, "Hat", None);
     // Counted without a pattern: its own total and counters.
     assert_eq!(count_rows(&conn, "", &hat.id, 5).unwrap().total_rows, 5);
-    let brim = add_counter(&conn, "", &hat.id, &CounterInput { name: "Brim".into(), target: 20, enabled: true, excluded_from_total: false }).unwrap();
+    let brim = add_counter(&conn, "", &hat.id, &CounterInput { name: "Brim".into(), target: 20, enabled: true, excluded_from_total: false, ..Default::default() }).unwrap();
     count_rows(&conn, "", &hat.id, 2).unwrap();
     assert_eq!((get_progress(&conn, "", &hat.id).unwrap().total_rows, list_counters(&conn, "", &hat.id).unwrap()[0].current), (7, 2));
     let other = project(&conn, "Scarf", None);
     assert_eq!(get_progress(&conn, "", &other.id).unwrap().total_rows, 0, "each project without a pattern counts its own");
     assert!(count_rows(&conn, "", "", 1).is_err(), "no pattern and no project: nothing to count for");
-    assert!(add_counter(&conn, "no-such-pattern", "", &CounterInput { name: "X".into(), target: 0, enabled: true, excluded_from_total: false }).is_err(), "only a pattern there is");
+    assert!(add_counter(&conn, "no-such-pattern", "", &CounterInput { name: "X".into(), target: 0, enabled: true, excluded_from_total: false, ..Default::default() }).is_err(), "only a pattern there is");
 
     // A pattern put on: the count goes on with it, and the pattern's counters come after, from nothing.
     let p = sample(&conn, "Beanie", "A", "in-progress", &[]);
@@ -4222,4 +4222,72 @@ fn an_older_lot_by_weight_is_given_what_it_was_bought_as() {
     let two = get_yarn(&conn, &two.id).unwrap();
     let bought: Vec<_> = two.lots.iter().map(|l| l.bought_grams).collect();
     assert_eq!(bought, vec![Some(200), Some(100)], "two lots: which one the 50 g came from is not known");
+}
+
+// ---------- decreases, and duplicated counters ----------
+
+fn sleeve(conn: &Connection, pattern: &str) -> Counter {
+    let input = CounterInput {
+        name: "Sleeve".into(),
+        target: 60,
+        enabled: true,
+        excluded_from_total: true,
+        decreases: Decreases { every: 6, after: 9, times: 8 },
+    };
+    add_counter(conn, pattern, "", &input).unwrap()
+}
+
+#[test]
+fn a_counter_keeps_its_decreases_and_none_of_one_that_is_none() {
+    let conn = test_db();
+    let p = sample(&conn, "Raglan", "", "", &[]);
+    let c = sleeve(&conn, &p.id);
+    assert_eq!(c.decreases, Decreases { every: 6, after: 9, times: 8 });
+    assert_eq!(list_counters(&conn, &p.id, "").unwrap()[0].decreases, c.decreases);
+    update_counter(&conn, &c.id, "Sleeve", 60, true, Decreases { every: 4, after: -3, times: 0 }).unwrap();
+    assert_eq!(list_counters(&conn, &p.id, "").unwrap()[0].decreases, Decreases { every: 4, after: 0, times: 0 });
+    update_counter(&conn, &c.id, "Sleeve", 60, true, Decreases { every: 0, after: 9, times: 8 }).unwrap();
+    assert_eq!(list_counters(&conn, &p.id, "").unwrap()[0].decreases, Decreases::default());
+}
+
+#[test]
+fn a_duplicate_has_the_settings_but_not_the_count_or_the_key() {
+    let conn = test_db();
+    let p = sample(&conn, "Raglan", "", "", &[]);
+    let c = sleeve(&conn, &p.id);
+    let body = add_counter(&conn, &p.id, "", &CounterInput { name: "Body".into(), enabled: true, ..Default::default() }).unwrap();
+    set_counter_key(&conn, &c.id, "KeyS").unwrap();
+    count_one(&conn, &c.id, 12).unwrap();
+
+    let copy = duplicate_counter(&conn, &c.id).unwrap();
+    assert_eq!((copy.name.as_str(), copy.target, copy.excluded_from_total, copy.decreases), ("Sleeve 2", 60, true, c.decreases));
+    assert_eq!((copy.current, copy.enabled, copy.hotkey.as_str()), (0, false, ""), "from 0, off until its turn, without the key");
+    let third = duplicate_counter(&conn, &copy.id).unwrap();
+    assert_eq!(third.name, "Sleeve 3");
+    assert_eq!(duplicate_counter(&conn, &c.id).unwrap().name, "Sleeve 4", "the next number free");
+    let names: Vec<_> = list_counters(&conn, &p.id, "").unwrap().into_iter().map(|c| c.name).collect();
+    assert_eq!(names, ["Sleeve", "Sleeve 4", "Sleeve 2", "Sleeve 3", "Body"], "each right after the one it is of");
+    assert_eq!(list_counters(&conn, &p.id, "").unwrap()[0].current, 12, "the first one is as it was");
+    assert!(duplicate_counter(&conn, "gone").is_err());
+    delete_counter(&conn, &body.id).unwrap();
+}
+
+#[test]
+fn a_project_starts_with_the_patterns_decreases() {
+    let conn = test_db();
+    let p = sample(&conn, "Raglan", "", "", &[]);
+    let c = sleeve(&conn, &p.id);
+    let me = project(&conn, "Mine", Some(&p.id));
+    assert_eq!(list_counters(&conn, &p.id, &me.id).unwrap()[0].decreases, c.decreases);
+}
+
+#[test]
+fn counters_from_before_decreases_have_none() {
+    let conn = test_db();
+    let p = sample(&conn, "Raglan", "", "", &[]);
+    sleeve(&conn, &p.id);
+    conn.execute_batch("ALTER TABLE counters DROP COLUMN dec_every; ALTER TABLE counters DROP COLUMN dec_after; ALTER TABLE counters DROP COLUMN dec_times;").unwrap();
+    super::migrate::migrate(&conn).unwrap();
+    let c = &list_counters(&conn, &p.id, "").unwrap()[0];
+    assert_eq!((c.name.as_str(), c.target, c.decreases), ("Sleeve", 60, Decreases::default()));
 }

@@ -22,6 +22,9 @@
   --warn-text: #f0cf8a;
   --paused-text: #f2d27a;
   --frogged-text: #c3c8d0;
+  /* A decrease row next: a colour nothing else on the counter has. */
+  --decrease: #f0b64a;
+  --decrease-soft: rgba(240, 182, 74, 0.2);
   --radius: 10px;
   --sidebar: 232px;
   color-scheme: dark;
@@ -1557,7 +1560,9 @@ body.sizing-highlight { cursor: nwse-resize; user-select: none; }
 /* ---------- counters ---------- */
 
 .counter-counters { display: flex; flex-direction: column; gap: 8px; }
-.counter-counters > button { font-size: 12px; padding: 6px; }
+.counter-counters-head { display: flex; align-items: center; justify-content: space-between; }
+.counter-counters-head label { margin: 0; }
+.counter-counters-head button { font-size: 12px; padding: 2px 9px; }
 
 .counter-list {
   list-style: none;
@@ -1565,65 +1570,91 @@ body.sizing-highlight { cursor: nwse-resize; user-select: none; }
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 .counter-empty { color: var(--text-dim); font-size: 12px; line-height: 1.5; }
 
+/* The total's stepper, smaller: − and + as tall as the name and count between them. */
 .counter-row {
   display: grid;
-  grid-template-columns: auto 1fr auto;
-  grid-template-areas: "toggle info stepper" "toggle more more";
-  align-items: center;
-  gap: 3px 8px;
-  padding: 6px 8px;
+  grid-template-columns: 38px minmax(0, 1fr) 38px;
+  gap: 5px 6px;
+  padding: 6px;
   background: var(--bg-input);
   border: 1px solid var(--border);
-  border-radius: 6px;
-  /* A counter that is switched off is present but not counting, and should
-     read that way at a glance without being hidden. */
-  opacity: 0.55;
+  border-radius: 9px;
 }
-.counter-row.on { opacity: 1; border-color: var(--accent); }
+/* A counter that is switched off is present but not counting, and should
+   read that way at a glance without being hidden. */
+.counter-row:not(.on) { background: transparent; border-style: dashed; }
+.counter-row:not(.on) > :not(.counter-info),
+.counter-row:not(.on) .counter-count,
+.counter-row:not(.on) .counter-name { opacity: 0.5; }
+.counter-step { padding: 0; font-size: 19px; font-weight: 600; line-height: 1; }
 
-.counter-toggle {
-  grid-area: toggle;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  background: transparent;
-  color: var(--text-dim);
-  font-size: 15px;
-  line-height: 1;
-}
-.counter-row.on .counter-toggle { color: var(--accent); }
-
-.counter-info {
-  grid-area: info;
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
-}
-.counter-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.counter-counters .hint { margin: 0; }
+.counter-info { display: flex; flex-direction: column; min-width: 0; }
+.counter-top { display: flex; align-items: center; gap: 3px; min-width: 0; }
+.counter-name { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.counter-top .key-chip { flex: none; min-width: 0; padding: 0 5px; font-size: 10px; color: var(--text-dim); }
+.counter-toggle,
+.counter-menu { flex: none; width: 22px; height: 22px; padding: 0; border-color: transparent; background: transparent; color: var(--text-dim); line-height: 1; }
+.counter-toggle { font-size: 14px; }
+.counter-menu { font-size: 15px; }
+.counter-row.on .counter-toggle { color: var(--ok); }
 .counter-count {
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.25;
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
-  flex: none;
 }
-.counter-count.complete { color: var(--ok); }
+.counter-count b { font-size: 21px; font-weight: 700; color: var(--text); }
+.counter-count.complete,
+.counter-count.complete b { color: var(--ok-text); }
+.counter-counters .hint { margin: 0; }
 
-.counter-row .stepper { grid-area: stepper; }
-.stepper.small button { min-width: 30px; min-height: 30px; font-size: 14px; }
-
-.counter-more {
-  grid-area: more;
-  display: flex;
-  gap: 4px;
-  justify-content: flex-end;
+/* How far it is, a mark at each decrease: knitted, next, to come. */
+.counter-track { grid-column: 1 / -1; position: relative; height: 5px; margin: 4px 3px 3px; border-radius: 3px; background: var(--border); }
+.counter-track span { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--ok); }
+.counter-track i { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -3px; border-radius: 2px; background: var(--text-dim); }
+.counter-track i.done { background: var(--ok-text); }
+.counter-track i.next { top: -5px; bottom: -5px; width: 5px; margin-left: -4px; background: var(--decrease); }
+.counter-decrease {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 1px 4px;
+  border-radius: 5px;
+  font-size: 12px;
+  text-align: center;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.counter-more button { font-size: 11px; padding: 3px 7px; }
+
+/* The next row is a decrease row: all of it lit, nothing moved. */
+.counter-row.due {
+  background: var(--decrease-soft);
+  border-color: var(--decrease);
+  box-shadow: 0 0 0 1px var(--decrease), 0 0 14px var(--decrease-soft);
+}
+.counter-row.due .counter-decrease { background: var(--decrease); color: #1b1405; font-weight: 700; }
+
+.counter-form { display: flex; flex-direction: column; gap: 12px; }
+.counter-form .dialog-field { margin: 0; }
+.counter-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.counter-form-name { grid-template-columns: 1fr 110px; }
+.counter-form-dec { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
+.counter-form-dec[hidden] { display: none; }
+.counter-form-start { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.counter-form-start label { display: flex; align-items: center; gap: 8px; min-height: 34px; }
+.counter-form-start input[type="radio"] { flex: none; width: 16px; height: 16px; margin: 0; }
+.counter-form-start span { white-space: nowrap; }
+.counter-form-start .dialog-input { flex: none; width: 90px; margin: 0; }
+.counter-form .dialog-hint { display: block; }
+.counter-form-plan { margin: 0; min-height: 1.5em; font-size: 13px; color: var(--decrease); }
+.card-menu button.danger-item { color: var(--bad-text); }
 
 /* The chosen keys. A key reads as a key: a small raised cap with its name. */
 .counter-keys { display: flex; flex-direction: column; gap: 6px; }
@@ -1646,9 +1677,10 @@ body.sizing-highlight { cursor: nwse-resize; user-select: none; }
   border-radius: 5px;
   color: var(--text);
 }
-.counter-more .key-chip { font-size: 11px; padding: 2px 7px; color: var(--text-dim); }
-.counter-more .key-chip.set { color: var(--accent); border-color: var(--accent); }
 .key-capture { max-width: 340px; text-align: center; }
+
+.key-row > span { white-space: nowrap; }
+.key-row select.counter-sound-pick { flex: none; width: 128px; }
 
 /* The counting-sound toggle. Struck through when muted, so its state is
    readable without hovering for the tooltip. */
@@ -4385,7 +4417,6 @@ button.tag.shop-tag.on { background: var(--accent-soft); border-color: var(--acc
 .board-item.fit-scrolls { overflow-y: auto; }
 /* The counter's settings under its gear: only the counts, until it is pressed. */
 .counter:not(.settings-open) .counter-setting { display: none !important; }
-.counter:not(.settings-open) .counter-row:not(.on) { opacity: 0.55; }
 .counter-gear.on { background: var(--accent-soft); border-color: var(--accent); }
 .counter-head { gap: 6px; }
 .counter-head h3 { flex: 1; }
@@ -4795,5 +4826,9 @@ button.tag.shop-tag.on { background: var(--accent-soft); border-color: var(--acc
 .pip-since[hidden] { display: none; }
 .pip-counters { margin: 0; font-size: 12px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pip-counters[hidden] { display: none; }
+/* A decrease row next: the whole window lit, and what to decrease in it. */
+.pip.pip-due { background: color-mix(in srgb, var(--decrease) 26%, var(--bg-raised)); border-color: var(--decrease); box-shadow: inset 0 0 0 2px var(--decrease); }
+.pip-due .pip-total { color: var(--decrease); }
+.pip-due .pip-counters { padding: 2px 6px; border-radius: 5px; background: var(--decrease); color: #1b1405; font-size: 14px; font-weight: 700; }
 .pip-key { margin: 2px 0 0; font-size: 11px; color: var(--text-dim); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pip-key.pip-key-off { color: var(--bad-text); }

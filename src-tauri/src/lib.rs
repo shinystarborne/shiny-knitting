@@ -109,6 +109,7 @@ pub fn run() {
             commands::list_counters,
             commands::add_counter,
             commands::update_counter,
+            commands::duplicate_counter,
             commands::set_counter_enabled,
             commands::count_rows,
             commands::count_counter,

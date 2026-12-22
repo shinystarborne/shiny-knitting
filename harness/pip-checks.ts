@@ -133,11 +133,14 @@ export async function verifyPip() {
     await waitFor(() => pageTotal() === "6", "the page", 3000).catch(() => {});
     check(results, "its + counts too", pipTotal() === "6" && pageTotal() === "6", `${pipTotal()} / ${pageTotal()}`);
 
-    // A counter given its own key under the ⚙: taken for the small window too.
+    // A counter given its own key, in its ⋯: taken for the small window too.
     card()!.querySelector<HTMLElement>('[data-act="settings"]')!.click();
     check(results, "no keys of its own under the ⚙ any more: the counter's are used", !card()!.querySelector('[data-act^="pip-key"]'));
-    await waitFor(() => !!card()!.querySelector(`[data-act="c-key"][data-id="${sleeve.id}"]`), "the Sleeve's key button");
-    card()!.querySelector<HTMLElement>(`[data-act="c-key"][data-id="${sleeve.id}"]`)!.click();
+    const more = () => card()!.querySelector<HTMLElement>(`.counter-row[data-id="${sleeve.id}"] [data-act="c-menu"]`);
+    await waitFor(() => !!more(), "the Sleeve's menu");
+    more()!.click();
+    await waitFor(() => !!document.querySelector('.card-menu [data-menu="c-key"]'), "its Key");
+    document.querySelector<HTMLElement>('.card-menu [data-menu="c-key"]')!.click();
     await waitFor(() => !!document.querySelector(".key-capture"), "the key asked for");
     press("KeyS");
     await waitFor(() => keyLine() === "J counts · K back · S Sleeve", "the key taken", 3000).catch(() => {});

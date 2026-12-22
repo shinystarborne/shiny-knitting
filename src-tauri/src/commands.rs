@@ -6,7 +6,7 @@ use tauri::State;
 use crate::ai::{CompletionRequest, ModelInfo};
 use crate::db;
 use crate::models::{
-    AiSettings, AppError, CountKeys, CoverImage, Counter, CounterInput, HighlightSettings,
+    AiSettings, AppError, CountKeys, CoverImage, Counter, CounterInput, Decreases, HighlightSettings,
     NeedleSizeDisplay, Pattern, PatternInput, PhotoInfo, Progress, ScannedFile, Suggestion,
     SuggestionResult, Yarn, YarnInput,
 };
@@ -549,8 +549,15 @@ pub fn update_counter(
     name: String,
     target: i64,
     excluded_from_total: bool,
+    decreases: Option<Decreases>,
 ) -> CmdResult<()> {
-    db::update_counter(&state.db(), &id, &name, target, excluded_from_total)
+    db::update_counter(&state.db(), &id, &name, target, excluded_from_total, decreases.unwrap_or_default())
+}
+
+/// The same counter again, for the second sleeve.
+#[tauri::command]
+pub fn duplicate_counter(state: State<'_, AppState>, id: String) -> CmdResult<Counter> {
+    db::duplicate_counter(&state.db(), &id)
 }
 
 /// Gives a counter its own key (a physical key code), or clears it with "".
@@ -1479,7 +1486,7 @@ mod tests {
                 name: "Front".to_string(),
                 target: 0,
                 enabled: true,
-                excluded_from_total: false,
+                excluded_from_total: false, ..Default::default()
             },
         )
         .unwrap();

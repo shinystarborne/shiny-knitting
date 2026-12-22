@@ -106,6 +106,90 @@ export function playClick(down = false): void {
   }
 }
 
+// ---------- the decrease sound ----------
+
+export type DecreaseSound = "chime" | "bell" | "knocks";
+
+/** The sounds for a decrease row coming next, in order: the first is the one a new install has. */
+export const DECREASE_SOUNDS: { key: DecreaseSound; label: string }[] = [
+  { key: "chime", label: "Two notes" },
+  { key: "bell", label: "Bell" },
+  { key: "knocks", label: "Three knocks" },
+];
+
+const DECREASE_KEY = "shiny.knitting.decreaseSound";
+
+/**
+ * The sound chosen, or "off": its own switch, so it is heard with the clicks
+ * off. Read each time it is asked, not kept: picture in picture is a window
+ * of its own, and hears a choice made on the page at once.
+ */
+export function decreaseSound(): DecreaseSound | "off" {
+  const kept = read(DECREASE_KEY);
+  if (kept === "off") return "off";
+  return DECREASE_SOUNDS.find((s) => s.key === kept)?.key ?? DECREASE_SOUNDS[0].key;
+}
+
+export function setDecreaseSound(value: DecreaseSound | "off"): void {
+  write(DECREASE_KEY, value);
+}
+
+/** Long enough after the click to be heard as another sound. */
+const AFTER_CLICK_S = 0.12;
+
+/**
+ * Plays the decrease sound, a moment after the count's click: the row about
+ * to be knitted is a decrease row. Longer and lower than any click, so it is
+ * told apart without looking.
+ */
+export function playDecreaseSound(): void {
+  const which = decreaseSound();
+  if (which === "off") return;
+  try {
+    const ctx = audioContext();
+    if (!ctx) return;
+    if (ctx.state === "suspended") void ctx.resume();
+    const t = ctx.currentTime + AFTER_CLICK_S;
+    for (const [at, hz, ms, peak, type] of DECREASE_NOTES[which]) note(ctx, t + at, hz, ms, peak, type);
+  } catch {
+    // No audio available: the counter still lights up.
+  }
+}
+
+/** Each sound's notes: when, how high, how long, how loud. Falling, as the stitches do. */
+const DECREASE_NOTES: Record<DecreaseSound, [number, number, number, number, OscillatorType][]> = {
+  chime: [
+    [0, 988, 260, 0.3, "sine"],
+    [0.17, 659, 420, 0.32, "sine"],
+  ],
+  // A strike with its overtones, ringing out.
+  bell: [
+    [0, 784, 900, 0.26, "sine"],
+    [0, 2093, 420, 0.09, "sine"],
+    [0, 4234, 160, 0.04, "sine"],
+  ],
+  knocks: [
+    [0, 700, 90, 0.4, "triangle"],
+    [0.13, 590, 90, 0.4, "triangle"],
+    [0.26, 494, 140, 0.4, "triangle"],
+  ],
+};
+
+/** One note from a moment on, ringing out over `ms`. */
+function note(ctx: AudioContext, at: number, hz: number, ms: number, peak: number, type: OscillatorType): void {
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
+  osc.frequency.value = hz;
+  // From silence and back to it, so neither end of it clicks.
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.exponentialRampToValueAtTime(peak, at + 0.008);
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + ms / 1000);
+  osc.connect(gain).connect(ctx.destination);
+  osc.start(at);
+  osc.stop(at + ms / 1000 + 0.02);
+}
+
 /** A burst of noise fading to nothing over `ms`: the snap of a mechanism. */
 function noise(ctx: AudioContext, ms: number): AudioBufferSourceNode {
   const buf = ctx.createBuffer(1, Math.ceil((ctx.sampleRate * ms) / 1000), ctx.sampleRate);

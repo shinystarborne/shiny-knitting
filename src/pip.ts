@@ -1,6 +1,7 @@
 import { api, type Counter, type CountOutcome, type PipBounds, type PipKey, type PipStatus } from "./api";
 import { announce, isAbout, newSender, onCountNews } from "./counter-sync";
-import { playClick } from "./reader/click";
+import { playClick, playDecreaseSound } from "./reader/click";
+import { decreaseState, isDue, reachedDecrease } from "./reader/decreases";
 import { keyLabel } from "./reader/keys";
 import { lastCounted, noteCounted, sinceLabel } from "./reader/last-count";
 
@@ -31,7 +32,8 @@ function keyName(k: PipKey): string {
  * The row counter in picture in picture: a small window on top of the
  * others, its project's name, the total with − and +, when it last counted,
  * the counters that are on, and the keys it counts with while another
- * program is in front.
+ * program is in front. All of it lights up when the next row is a decrease
+ * row, to be seen from the corner of an eye.
  *
  * The keys are the counter's own, chosen under its ⚙: count up, count down,
  * and a counter's own key (Shift with it counts that counter down). The
@@ -153,6 +155,7 @@ export class PipCounter {
   private async count(delta: number): Promise<void> {
     const outcome = await api.countRows(this.patternId, this.projectId, delta);
     playClick(delta < 0);
+    if (reachedDecrease(this.counters, outcome.counters)) playDecreaseSound();
     noteCounted(this.patternId, this.projectId);
     this.apply(outcome);
     announce({ patternId: this.patternId, projectId: this.projectId ?? "", rows: delta, from: "pip", sender: this.me });
@@ -161,6 +164,7 @@ export class PipCounter {
   private async countOne(id: string, delta: number): Promise<void> {
     const outcome = await api.countCounter(id, delta);
     playClick(delta < 0);
+    if (reachedDecrease(this.counters, outcome.counters)) playDecreaseSound();
     noteCounted(this.patternId, this.projectId);
     this.apply(outcome);
     announce({ patternId: this.patternId, projectId: this.projectId ?? "", rows: 0, nudge: delta, from: "pip", sender: this.me });
@@ -191,7 +195,11 @@ export class PipCounter {
     this.q("total").textContent = String(this.total);
     this.paintSince();
     const on = this.counters.filter((c) => c.enabled);
-    this.q("counters").textContent = on.map((c) => `${c.name} ${c.current}${c.target ? `/${c.target}` : ""}`).join(" · ");
+    const due = on.filter(isDue);
+    this.root.classList.toggle("pip-due", due.length > 0);
+    this.q("counters").textContent = due.length
+      ? `Decrease: ${due.map((c) => `${c.name}, row ${decreaseState(c)!.next}`).join(" · ")}`
+      : on.map((c) => `${c.name} ${c.current}${c.target ? `/${c.target}` : ""}`).join(" · ");
     this.q("counters").hidden = !on.length;
     this.paintKey();
   }

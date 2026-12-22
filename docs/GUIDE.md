@@ -783,7 +783,9 @@ family name wins over a ply count, so "4-ply worsted" is worsted.
   does can stop it.
 - ***Counters*** — named places counted separately: a front, a sleeve, a
   collar, a 12-row lace repeat. Each keeps its own count and its own target,
-  and each has a dot that switches it on or off.
+  and each has a dot that switches it on or off. **+ Add** makes one, and its
+  **⋯** has the rest: *Edit*, *Decreases*, *Duplicate*, *Key*, *Reset to 0* and
+  *Remove*. A bar under it shows how far it is.
 
 The dot is the whole idea. A counter that is **on** moves whenever rows are
 counted; one that is **off** keeps its count and stops moving. Several can be
@@ -793,9 +795,32 @@ alone — and a counter sitting on its target does not hold the total back, so
 the two numbers can never quietly disagree.
 
 Each counter has its own `−`/`+` for nudging it on its own, which is how you
-check a count against the pattern without counting a project row. Tick
-*own* on a counter to have its own buttons leave the project total alone, for a
-cast-on or a setup row.
+check a count against the pattern without counting a project row. Tick **Own
+buttons leave the project total alone** in a counter's form for a cast-on or a
+setup row; it is then marked *own*.
+
+**Decreases.** A counter can say when to decrease. In its form, or with
+**Decreases…** in its ⋯, tick **Decreases** and give every how many rows, how
+many times (left empty: to the counter's last row), and where they start:
+**now**, on the next row, or **after a row**. The rows they fall on are said as
+they are typed: every 6 rows, 8 times, after row 9 is "Rows 10, 16, 22, 28 … 52".
+
+- Each decrease is a mark on the counter's bar, with the next one said under it:
+  "Next decrease: row 16 · 1 of 8 done".
+- When the row before one is counted, **a sound of its own** follows the click
+  and the whole counter lights up: "Row 10: decrease · 1 of 8". Counting that
+  row puts the light out. Nothing is ticked off by hand: what is done is worked
+  out from the row, so a row counted back takes its decrease back too, silently.
+- Every counter has its own decreases. Two that are on can both be lit, with one
+  sound; one that is off is not.
+- In picture in picture the whole small window lights up.
+- **Decrease sound**, under the counter's `⚙`, chooses it: **Two notes**,
+  **Bell**, **Three knocks** or **Off**. It is heard with the clicks off too.
+
+**Duplicate** makes the same counter again for the second sleeve: "Sleeve 2",
+with the same rows and decreases, counting from 0. It starts switched off, so
+the first sleeve's rows are not counted on it too: its dot turns it on, at once
+for two sleeves knitted together.
 
 There is a **click** on every count, like a mechanical counter, because the
 sound tells you the press registered without looking away from the needles. The
@@ -831,8 +856,8 @@ plus every counter that is switched on.
 
 **Choosing your keys.** `J` and `K` are only the starting keys. Under **Keys** in
 the counter panel, click the key beside *Count up* or *Count down* and press the
-one you want instead. A counter can also have a key of its own: its **Key**
-button takes one the same way, and that key then works like the counter's own
+one you want instead. A counter can also have a key of its own: **Key** in its
+⋯ takes one the same way, and that key then works like the counter's own
 `+` (with `Shift`, its `−`), whether or not the counter is switched on. A key
 already in use is refused with what it is used for, so one key never does two
 things; `Escape`, `Tab`, `PageUp`/`PageDown` and the modifier keys cannot be

@@ -76,10 +76,10 @@ export async function verifyBoardCounter() {
     };
     const since = () => card()?.querySelector<HTMLElement>(".counter-since")?.textContent?.trim() ?? "";
     check(results, "nothing counted yet: no Last counted line", !shown(".counter-since"), since());
-    check(results, "Counter puts it on the board: the counts and their − and +, the rest under a gear", shown('[data-act="total-inc"]') && shown('[data-act="total-dec"]') && shown('[data-act="settings"]') && !shown(".quick") && !shown('[data-act="sound"]') && !shown('[data-act="add-counter"]') && !shown(".counter-keys") && !card()!.querySelector('[data-act="collapse"]'));
+    check(results, "Counter puts it on the board: the counts and their − and +, + Add, the rest under a gear", shown('[data-act="total-inc"]') && shown('[data-act="total-dec"]') && shown('[data-act="settings"]') && !shown(".quick") && !shown('[data-act="sound"]') && shown('[data-act="add-counter"]') && !shown(".counter-keys") && !card()!.querySelector('[data-act="collapse"]'));
     card()!.querySelector<HTMLElement>('[data-act="settings"]')!.click();
     await wait(100);
-    check(results, "…the gear shows the settings", shown(".quick") && shown('[data-act="sound"]') && shown('[data-act="add-counter"]') && shown(".counter-keys"));
+    check(results, "…the gear shows the settings", shown(".quick") && shown('[data-act="sound"]') && shown(".counter-keys"));
     card()!.querySelector<HTMLElement>('[data-act="settings"]')!.click();
     await wait(100);
     check(results, "…and hides them again", !shown(".quick") && !shown(".counter-keys"));
@@ -95,7 +95,9 @@ export async function verifyBoardCounter() {
     card()!.style.width = "560px";
     card()!.style.height = "800px";
     await wait(300);
-    check(results, "a small counter card is all there, smaller; a big one bigger", small < 0.6 && fits && zoom() > 1.5, `${small} ${fits} ${zoom()}`);
+    const [inside, around] = [fit().getBoundingClientRect(), card()!.getBoundingClientRect()];
+    const fills = inside.height <= around.height + 1 && inside.width <= around.width + 1 && Math.min(around.height - inside.height, around.width - inside.width) < 12;
+    check(results, "a small counter card is all there, smaller; a big one bigger, filled", small < 0.6 && fits && zoom() > 1 && fills, `${small} ${fits} ${zoom()} ${fills}`);
     card()!.style.width = "320px";
     card()!.style.height = "440px";
     await wait(200);

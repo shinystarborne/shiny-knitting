@@ -300,6 +300,41 @@ export function askForm(
   });
 }
 
+/**
+ * A dialog with a body of its own, for a form with more to it than boxes in a
+ * column. `read` gives the answer when it is confirmed, or what is wrong,
+ * which is said in the dialog and leaves it open. `null` when cancelled.
+ */
+export function askWith<T>(body: HTMLElement, read: () => { answer: T } | { problem: string }, options: AskOptions = {}, focus?: HTMLElement): Promise<T | null> {
+  return new Promise((resolve) => {
+    const { overlay, card } = frame(options.title);
+    const finish = (answer: T | null) => {
+      close(overlay);
+      resolve(answer);
+    };
+    const problem = dom("p", { class: "form-error", role: "alert" });
+    problem.hidden = true;
+    const confirm = () => {
+      const said = read();
+      if ("answer" in said) return finish(said.answer);
+      problem.textContent = said.problem;
+      problem.hidden = false;
+    };
+    card.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
+        e.preventDefault();
+        confirm();
+      }
+    });
+    card.append(
+      body,
+      problem,
+      actions([button(options.cancelLabel ?? "Cancel", "ghost", () => finish(null)), button(options.okLabel ?? "Save", "primary", confirm)]),
+    );
+    show(overlay, card, () => finish(null), focus);
+  });
+}
+
 /** The overlay and card a dialog is built into. */
 function frame(title: string | undefined): { overlay: HTMLElement; card: HTMLElement } {
   const overlay = dom("div", { class: "modal-backdrop dialog-backdrop" });

@@ -80,6 +80,7 @@ export const CHECKS = [
   "__boardSheetChecks",
   "__boardTimerChecks",
   "__boardCounterChecks",
+  "__decreaseChecks",
   "__boardSumChecks",
   "__hiddenTabChecks",
   "__chartPictureChecks",

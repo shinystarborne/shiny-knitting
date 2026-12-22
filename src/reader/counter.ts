@@ -2,9 +2,12 @@ import { api, type Counter, type CountKeys, type CountOutcome, type Progress } f
 import { announce, isAbout, newSender, onCountNews } from "../counter-sync";
 import { rememberedBounds } from "../pip";
 import { rowsCounted } from "../auto-timer";
-import { askForm, say } from "../dialogs";
+import { askYesNo, say } from "../dialogs";
 import { closestEl } from "../dom";
-import { CLICK_SOUNDS, clickSound, isClickMuted, playClick, setClickMuted, setClickSound, type ClickSound } from "./click";
+import { openMenu } from "../menu";
+import { CLICK_SOUNDS, clickSound, DECREASE_SOUNDS, decreaseSound, isClickMuted, playClick, playDecreaseSound, setClickMuted, setClickSound, setDecreaseSound, type ClickSound, type DecreaseSound } from "./click";
+import { askCounter } from "./counter-form";
+import { decreaseRow, decreaseState, decreaseText, reachedDecrease } from "./decreases";
 import { captureKey, isPlainPress, keyLabel } from "./keys";
 import { lastCounted, noteCounted, sinceLabel } from "./last-count";
 
@@ -19,7 +22,9 @@ import { lastCounted, noteCounted, sinceLabel } from "./last-count";
  * A counter is a named place that also moves when it is enabled -- a front, a
  * sleeve, a collar, a lace repeat. Several can be enabled at once, so working
  * two sleeves alternately advances both from the same rows. Counters never
- * affect each other; each has its own count and its own target.
+ * affect each other; each has its own count and its own target, and its own
+ * decreases: the counter lights up, and a sound is heard, when the row about
+ * to be knitted is one of them.
  *
  * Large + and - buttons are deliberate: they get clicked one-handed, without
  * aiming, while the eyes stay on the needles. The keyboard mirrors them, Shift
@@ -105,9 +110,11 @@ export class RowCounter {
         </div>
 
         <div class="counter-counters">
-          <label>Counters</label>
+          <div class="counter-counters-head">
+            <label>Counters</label>
+            <button class="ghost" data-act="add-counter" title="Add a counter for a part counted separately">+ Add</button>
+          </div>
           <ul data-el="counterlist" class="counter-list"></ul>
-          <button class="ghost counter-setting" data-act="add-counter">+ Add counter</button>
           <p class="hint counter-setting">
             The dot turns a counter on or off. An off counter keeps its count but
             stops counting. Several can be on at once.
@@ -130,11 +137,18 @@ export class RowCounter {
               ${CLICK_SOUNDS.map((s) => `<option value="${s.key}" ${s.key === clickSound() ? "selected" : ""}>${s.label}</option>`).join("")}
             </select>
           </div>
+          <div class="key-row">
+            <span>Decrease sound</span>
+            <select class="counter-sound-pick" data-el="decrease-pick" title="Sound when the next row is a decrease row (plays when chosen)">
+              ${DECREASE_SOUNDS.map((s) => `<option value="${s.key}" ${s.key === decreaseSound() ? "selected" : ""}>${s.label}</option>`).join("")}
+              <option value="off" ${decreaseSound() === "off" ? "selected" : ""}>Off</option>
+            </select>
+          </div>
           <p class="hint">
             These keys count the total and every counter that is on, and move the
             highlight line. Shift counts without moving the line; Alt moves it
-            without counting. A counter can have its own key (its <em>Key</em>
-            button): the key works like its + button, and Shift with it like −.
+            without counting. A counter can have its own key (<em>Key</em> in its
+            ⋯ menu): the key works like its + button, and Shift with it like −.
           </p>
           <p class="hint">
             In picture in picture (⧉) the same keys count from any program, and reach no
@@ -149,6 +163,7 @@ export class RowCounter {
     this.soundButton = this.q('[data-act="sound"]');
     this.sinceLine = this.q('[data-el="since"]');
     this.paintSoundButton();
+    this.bindDecreaseSound();
 
     this.root.addEventListener("click", (e) => this.onClick(e));
     // A sound picked is heard at once, and switched on if it was off.
@@ -159,6 +174,14 @@ export class RowCounter {
         this.paintSoundButton();
       }
       playClick();
+    });
+  }
+
+  /** Picked, a decrease sound is heard, as it will be. */
+  private bindDecreaseSound(): void {
+    this.q<HTMLSelectElement>('[data-el="decrease-pick"]').addEventListener("change", (e) => {
+      setDecreaseSound((e.target as HTMLSelectElement).value as DecreaseSound | "off");
+      playDecreaseSound();
     });
   }
 
@@ -233,15 +256,25 @@ export class RowCounter {
           this.tell();
         }
         break;
+      case "c-menu":
+        if (id) this.openCounterMenu(btn, id);
+        break;
       case "c-edit":
         if (id) await this.editCounter(id);
         break;
-      case "c-del":
+      case "c-decreases":
+        if (id) await this.editCounter(id, "decreases");
+        break;
+      case "c-copy":
         if (id) {
-          await api.deleteCounter(id);
+          const copy = await api.duplicateCounter(id);
           await this.refresh();
           this.tell();
+          this.show(copy.id);
         }
+        break;
+      case "c-del":
+        if (id) await this.removeCounter(id);
         break;
       case "add-counter":
         await this.promptCounter();
@@ -289,6 +322,7 @@ export class RowCounter {
   private async count(delta: number, moveLine = true): Promise<void> {
     const outcome = await api.countRows(this.patternId, this.projectId, delta);
     playClick(delta < 0);
+    if (reachedDecrease(this.counters, outcome.counters)) playDecreaseSound();
     noteCounted(this.patternId, this.projectId);
     this.apply(outcome);
     this.tell(delta);
@@ -300,6 +334,7 @@ export class RowCounter {
   private async countOne(id: string, delta: number): Promise<void> {
     const outcome = await api.countCounter(id, delta);
     playClick(delta < 0);
+    if (reachedDecrease(this.counters, outcome.counters)) playDecreaseSound();
     noteCounted(this.patternId, this.projectId);
     this.apply(outcome);
     this.tell();
@@ -339,57 +374,58 @@ export class RowCounter {
   }
 
   private async promptCounter(): Promise<void> {
-    const answer = await askForm(
-      [
-        { label: "Name", placeholder: 'Front, Sleeve, Lace repeat…' },
-        { label: "Rows", value: "0", type: "number", placeholder: "0 for no target" },
-      ],
-      { title: "Add a counter", okLabel: "Add" },
-    );
-    if (!answer) return;
-    const target = Math.max(0, Number.parseInt(answer["Rows"], 10) || 0);
-
-    const created = await api.addCounter(this.patternId, this.projectId, {
-      name: (answer["Name"] ?? "").trim() || "Counter",
-      target,
-      // New counters start switched on: someone who has just named the part
-      // they are working is almost certainly working it.
-      enabled: true,
-      excludedFromTotal: false,
-    });
+    const setup = await askCounter(null);
+    if (!setup) return;
+    // New counters start switched on: someone who has just named the part
+    // they are working is almost certainly working it.
+    const created = await api.addCounter(this.patternId, this.projectId, { ...setup, enabled: true });
     await this.refresh();
     this.tell();
-    // Nudge the new row into view so it is visible where it landed.
-    this.counterList
-      .querySelector(`[data-id="${created.id}"]`)
-      ?.scrollIntoView({ block: "nearest" });
+    this.show(created.id);
   }
 
-  private async editCounter(id: string): Promise<void> {
+  /** Nudges a new counter into view, so it is visible where it landed. */
+  private show(id: string): void {
+    this.counterList.querySelector(`[data-id="${id}"]`)?.scrollIntoView({ block: "nearest" });
+  }
+
+  private async editCounter(id: string, at: "name" | "decreases" = "name"): Promise<void> {
     const current = this.counters.find((c) => c.id === id);
     if (!current) return;
-    const answer = await askForm(
-      [
-        { label: "Name", value: current.name },
-        { label: "Rows", value: String(current.target), type: "number" },
-      ],
-      {
-        title: "Edit counter",
-        checkbox: {
-          label: "Don't change the project total with this counter's own buttons",
-          checked: current.excludedFromTotal,
-          hint:
-            "For setup rows and other counts outside the pattern's main row total. " +
-            "Counting rows normally still changes the total.",
-        },
-      },
-    );
-    if (!answer) return;
-    const target = Math.max(0, Number.parseInt(answer["Rows"], 10) || 0);
-    const excluded = answer["Don't change the project total with this counter's own buttons"] === "yes";
-    await api.updateCounter(id, (answer["Name"] ?? "").trim() || "Counter", target, excluded);
+    const setup = await askCounter(current, at);
+    if (!setup) return;
+    await api.updateCounter(id, setup.name, setup.target, setup.excludedFromTotal, setup.decreases);
     await this.refresh();
     this.tell();
+  }
+
+  private async removeCounter(id: string): Promise<void> {
+    const counter = this.counters.find((c) => c.id === id);
+    if (!counter) return;
+    // Nothing counted on it is nothing to lose.
+    if (counter.current && !(await askYesNo(`Remove “${counter.name}”? Its count, ${counter.current}, goes with it.`, { title: "Remove counter", okLabel: "Remove", danger: true }))) return;
+    await api.deleteCounter(id);
+    await this.refresh();
+    this.tell();
+  }
+
+  /** A counter's ⋯: everything about it but counting. */
+  private openCounterMenu(button: HTMLElement, id: string): void {
+    const c = this.counters.find((x) => x.id === id);
+    if (!c) return;
+    openMenu(
+      button,
+      [
+        { key: "c-edit", label: "Edit…" },
+        { key: "c-decreases", label: "Decreases…" },
+        { key: "c-copy", label: "Duplicate" },
+        { key: "c-key", label: c.hotkey ? `Key: ${keyLabel(c.hotkey)}…` : "Key…" },
+        "-",
+        { key: "c-reset", label: "Reset to 0" },
+        { key: "c-del", label: "Remove", danger: true },
+      ],
+      (act) => void this.dispatch(button, act, id, false).catch((err) => console.error("Counter action failed:", err)),
+    );
   }
 
   /** Loads counters, progress and keys, then paints. */
@@ -508,44 +544,11 @@ export class RowCounter {
 
     if (!this.counters.length) {
       this.counterList.innerHTML =
-        '<li class="counter-empty">No counters yet. ⚙ adds one for each part counted separately.</li>';
+        '<li class="counter-empty">No counters yet. + Add makes one for each part counted separately.</li>';
       return;
     }
 
-    this.counterList.innerHTML = this.counters
-      .map((c) => {
-        const target = c.target > 0 ? ` / ${c.target}` : "";
-        const done = c.target > 0 && c.current >= c.target;
-        // A short badge, because a long one eats the name. The explanation
-        // lives in the tooltip rather than in the two words.
-        const excluded = c.excludedFromTotal
-          ? ' <span class="badge" title="This counter’s own buttons don’t change the project total">own</span>'
-          : "";
-        return `
-          <li class="counter-row${c.enabled ? " on" : ""}" data-id="${c.id}">
-            <button class="counter-toggle counter-setting" data-act="c-toggle" data-id="${c.id}"
-              title="${c.enabled ? "On: click to turn off" : "Off: click to turn on"}"
-              aria-label="${c.enabled ? "On" : "Off"}"
-              aria-pressed="${c.enabled}">${c.enabled ? "●" : "○"}</button>
-            <div class="counter-info">
-              <span class="counter-name">${escapeHtml(c.name)}${excluded}</span>
-              <span class="counter-count${done ? " complete" : ""}">${c.current}${target}</span>
-            </div>
-            <div class="stepper small">
-              <button data-act="c-dec" data-id="${c.id}" title="Subtract 1">−</button>
-              <button data-act="c-inc" data-id="${c.id}" title="Add 1">+</button>
-            </div>
-            <div class="counter-more counter-setting">
-              <button class="ghost key-chip${c.hotkey ? " set" : ""}" data-act="c-key" data-id="${c.id}"
-                title="${c.hotkey ? `${escapeHtml(keyLabel(c.hotkey))} counts this counter; Shift+${escapeHtml(keyLabel(c.hotkey))} counts it down. Click to change.` : "Set a key for this counter"}"
-                >${c.hotkey ? escapeHtml(keyLabel(c.hotkey)) : "Key"}</button>
-              <button class="ghost" data-act="c-edit" data-id="${c.id}" title="Rename or set a target">Edit</button>
-              <button class="ghost" data-act="c-reset" data-id="${c.id}" title="Reset to zero">Reset</button>
-              <button class="ghost" data-act="c-del" data-id="${c.id}" title="Remove this counter">×</button>
-            </div>
-          </li>`;
-      })
-      .join("");
+    this.counterList.innerHTML = this.counters.map(rowHtml).join("");
   }
 
   /**
@@ -616,6 +619,59 @@ export class RowCounter {
     void this.count(delta).catch((err) => console.error("Counting failed:", err));
     return true;
   }
+}
+
+/**
+ * One counter: the project total's stepper, smaller, its name over its count
+ * between − and +, and under them how far it is, marked with its decreases.
+ * As tall with a decrease next as without one, so lighting up moves nothing.
+ */
+function rowHtml(c: Counter): string {
+  const id = escapeHtml(c.id);
+  const name = escapeHtml(c.name);
+  const complete = c.target > 0 && c.current >= c.target;
+  const s = decreaseState(c);
+  const due = !!s?.due && c.enabled;
+  // A short badge, because a long one eats the name. The explanation lives in
+  // the tooltip rather than in the word.
+  const own = c.excludedFromTotal ? `<span class="badge" title="This counter’s own buttons don’t change the project total">own</span>` : "";
+  const key = c.hotkey
+    ? `<span class="key-chip" title="${escapeHtml(keyLabel(c.hotkey))} counts this counter; with Shift it counts down">${escapeHtml(keyLabel(c.hotkey))}</span>`
+    : "";
+  return `
+    <li class="counter-row${c.enabled ? " on" : ""}${due ? " due" : ""}" data-id="${id}">
+      <button class="counter-step" data-act="c-dec" data-id="${id}" title="Subtract 1" aria-label="Subtract 1 from ${name}">−</button>
+      <div class="counter-info">
+        <div class="counter-top">
+          <button class="counter-toggle" data-act="c-toggle" data-id="${id}"
+            title="${c.enabled ? "On: click to turn off" : "Off: click to turn on"}"
+            aria-label="${name}: ${c.enabled ? "on" : "off"}" aria-pressed="${c.enabled}">${c.enabled ? "●" : "○"}</button>
+          <span class="counter-name" title="${name}">${name}</span>${own}${key}
+          <button class="counter-menu" data-act="c-menu" data-id="${id}" title="Edit, decreases, duplicate, key, reset, remove" aria-label="${name}: more" aria-haspopup="menu" aria-expanded="false">⋯</button>
+        </div>
+        <span class="counter-count${complete ? " complete" : ""}"><b>${c.current}</b>${c.target > 0 ? ` / ${c.target}` : ""}</span>
+      </div>
+      <button class="counter-step" data-act="c-inc" data-id="${id}" title="Add 1" aria-label="Add 1 to ${name}">+</button>
+      ${trackHtml(c)}
+      ${s ? `<p class="counter-decrease" data-el="decrease">${escapeHtml(decreaseText(s))}</p>` : ""}
+    </li>`;
+}
+
+/** Marks closer together than this many on one counter would be one grey bar. */
+const MAX_MARKS = 60;
+
+/** How far a counter is on the way to its last row (or last decrease), a mark at each decrease; nothing without an end. */
+function trackHtml(c: Counter): string {
+  const s = decreaseState(c);
+  const count = s?.total ?? 0;
+  const end = c.target || (count ? decreaseRow(c.decreases, count - 1) : 0);
+  if (!end) return "";
+  const at = (row: number) => `${Math.min(100, (row / end) * 100).toFixed(2)}%`;
+  const marks = count > MAX_MARKS ? "" : Array.from({ length: count }, (_, n) => {
+    const row = decreaseRow(c.decreases, n);
+    return `<i class="${n < s!.done ? "done" : row === s!.next ? "next" : ""}" style="left:${at(row)}" title="Row ${row}"></i>`;
+  }).join("");
+  return `<div class="counter-track" aria-hidden="true"><span style="width:${at(c.current)}"></span>${marks}</div>`;
 }
 
 function escapeHtml(value: string): string {

@@ -47,6 +47,7 @@ pub(super) const STEPS: &[(&str, fn(&Connection) -> AppResult<()>)] = &[
     ("pattern_yarn_needs", pattern_yarn_needs),
     ("counters_without_pattern", counters_without_pattern),
     ("wish_yarn_weight", wish_yarn_weight),
+    ("counter_decreases", counter_decreases),
 ];
 
 /// Each step in a transaction of its own: one that fails partway (a disk
@@ -965,6 +966,14 @@ fn counters_without_pattern(conn: &Connection) -> AppResult<()> {
 /// The weight of a yarn on the wishlist.
 fn wish_yarn_weight(conn: &Connection) -> AppResult<()> {
     add_column(conn, "wishlist", "yarn_weight", "TEXT NOT NULL DEFAULT ''")
+}
+
+/// A counter's decreases: every so many rows, after a row, so many times.
+/// After counters_without_pattern, which makes the table anew.
+fn counter_decreases(conn: &Connection) -> AppResult<()> {
+    add_column(conn, "counters", "dec_every", "INTEGER NOT NULL DEFAULT 0")?;
+    add_column(conn, "counters", "dec_after", "INTEGER NOT NULL DEFAULT 0")?;
+    add_column(conn, "counters", "dec_times", "INTEGER NOT NULL DEFAULT 0")
 }
 
 /// The size knitted from a pattern.

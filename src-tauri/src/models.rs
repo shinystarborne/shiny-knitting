@@ -250,6 +250,31 @@ pub struct Counter {
     /// character it types, so Shift+key still matches it and the key stays
     /// put on any keyboard layout.
     pub hotkey: String,
+    /// The rows it decreases on.
+    #[serde(default)]
+    pub decreases: Decreases,
+}
+
+/// A counter's decreases: one every `every` rows, the first on the row after
+/// `after`, `times` times, or to the counter's last row when that is 0.
+/// `every` 0 is none at all. Which are done and which is next is worked out
+/// from the counter's row, never stored.
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Decreases {
+    pub every: i64,
+    pub after: i64,
+    pub times: i64,
+}
+
+impl Decreases {
+    /// Within reason, and nothing kept of one that is none.
+    pub fn clean(self) -> Self {
+        if self.every <= 0 {
+            return Self::default();
+        }
+        Self { every: self.every.min(10_000), after: self.after.clamp(0, 1_000_000), times: self.times.clamp(0, 10_000) }
+    }
 }
 
 /// The two counting keys: count a row up, and back down. Physical key codes,
@@ -287,13 +312,15 @@ impl Default for NeedleSizeDisplay {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct CounterInput {
     pub name: String,
     pub target: i64,
     pub enabled: bool,
     pub excluded_from_total: bool,
+    #[serde(default)]
+    pub decreases: Decreases,
 }
 
 /// The row counter state for one project.
