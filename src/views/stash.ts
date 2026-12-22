@@ -8,7 +8,7 @@ import { mostUsedSpellings } from "./tool-filter";
 import { detailsParts, swatchLine } from "./measure";
 import { careIcon, careSymbol } from "./care";
 import { stashModeSwitch } from "./swatches";
-import { sweatersHow, sweatersLine, sweatersOf } from "./sweaters";
+import { SWEATER_GRAMS, sweatersHow, sweatersIn, sweatersLine, sweatersOf, sweatersText } from "./sweaters";
 import { couldBecome } from "./yarn-becomes";
 import { grouped, per100gOf } from "./yarn-weight";
 
@@ -339,7 +339,7 @@ export class StashView {
     });
   }
 
-  /** How much yarn is shown, all of it in metres and grams: the whole stash, or what the filters leave. */
+  /** How much yarn is shown, all of it in metres, grams and sweaters: the whole stash, or what the filters leave. */
   private renderTotal(yarns: Yarn[]): void {
     const el = this.root.querySelector<HTMLElement>('[data-el="total"]');
     if (!el) return;
@@ -349,10 +349,12 @@ export class StashView {
     // Weighed, but with no metres per ball to say how far it goes.
     const unknown = yarns.filter((y) => y.gramsLeft > 0 && !y.metresLeft).length;
     const count = `${yarns.length} yarn${yarns.length === 1 ? "" : "s"}`;
-    el.textContent = `${filtered ? "Shown" : "In the stash"}: ${metres.toLocaleString("en-GB")} m · ${weight(grams)} in ${count}`;
+    const sweaters = sweatersText(sweatersIn(yarns));
+    el.textContent = `${filtered ? "Shown" : "In the stash"}: ${metres.toLocaleString("en-GB")} m · ${weight(grams)}${sweaters ? ` · ${sweaters}` : ""} in ${count}`;
     el.title = unknown
       ? `${unknown} of them ${unknown === 1 ? "has" : "have"} no metres per ball, so ${unknown === 1 ? "its" : "their"} grams count in the weight but not in the metres.`
       : "Current amount: whole balls by ball band weight, started balls as weighed, and the metres they make.";
+    if (sweaters) el.title += ` Sweaters: standard adult pullovers, each yarn by its own weight and metres, or about ${SWEATER_GRAMS} g a sweater where those are not known.`;
     if (unknown) el.textContent += ` (${unknown} without metres)`;
   }
 

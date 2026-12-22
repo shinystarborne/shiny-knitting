@@ -2,7 +2,8 @@
  * Checks for the stash in sweaters: a yarn's metres against a standard adult
  * pullover in its weight (its grams, about 600 g a sweater, when its metres
  * are not known), said as "≈ 1.5 sweaters" or "≈ ⅔ of a sweater", a lace yarn
- * also held double; and the stash cards saying it, with what it rests on.
+ * also held double; the stash cards saying it, with what it rests on; and the
+ * Stash header saying it for the whole stash, or for what the filters leave.
  *
  * Run with the harness open:
  *   window.__sweaterChecks()
@@ -70,6 +71,31 @@ export async function verifySweaters() {
     });
     check(results, "each card says how many sweaters, as worked out, with what it rests on", cards.length > 0 && !wrong.length, wrong.map((c) => c.dataset.open).join());
     check(results, "…at least one card says it", cards.some((c) => /sweater/.test(c.querySelector('[data-el="sweaters"]')?.textContent ?? "")));
+
+    const header = () => document.querySelector<HTMLElement>('.stash .lib-title [data-el="total"]')!;
+    const all = sweatersText(sweatersIn(yarns));
+    check(results, "the header says the whole stash in sweaters, beside its weight", !!all && header().textContent!.startsWith("In the stash: ") && header().textContent!.includes(` · ${all} in ${yarns.length} yarn`), `${header().textContent} / ${all}`);
+    check(results, "…and what a sweater is taken to be", /standard adult pullovers.*600 g a sweater/.test(header().title), header().title);
+
+    // Filtered to one weight, only what is shown counts.
+    const box = document.querySelector<HTMLInputElement>('.stash input[data-filter="yarnWeight"][value="dk"]')!;
+    const dk = yarns.filter((y) => y.yarnWeightFamily === "dk");
+    box.click();
+    await waitFor(() => header().textContent!.startsWith("Shown: "), "the filtered total");
+    const some = sweatersText(sweatersIn(dk));
+    check(results, "filtered: the sweaters in what is shown", dk.length > 0 && dk.length < yarns.length && !!some && some !== all && header().textContent!.includes(` · ${some} in ${dk.length} yarn`), `${header().textContent} / ${some}`);
+    box.click();
+    await waitFor(() => header().textContent!.startsWith("In the stash: "), "the whole total again");
+
+    // A search that finds nothing has no sweaters to say.
+    const search = document.querySelector<HTMLInputElement>(".stash .search")!;
+    search.value = "no such yarn anywhere";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    await waitFor(() => / in 0 yarns/.test(header().textContent!), "an empty total");
+    check(results, "nothing shown: no sweaters said", !/sweater/i.test(header().textContent! + header().title), header().textContent!);
+    search.value = "";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    await waitFor(() => header().textContent!.startsWith("In the stash: "), "the whole total after the search");
   } catch (err) {
     check(results, "the suite ran to completion", false, String((err as Error)?.message ?? err));
   } finally {

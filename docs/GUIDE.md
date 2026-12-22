@@ -683,7 +683,9 @@ jumbo. A yarn with no metres goes by its grams, about 600 g a sweater. A lace
 yarn also says what it makes held double ("held double: ≈ ¾ of a sweater in
 fingering"). Too little to say (under a tenth of a sweater) says nothing. It
 is a guide to what the stash holds, not a pattern's amount: hover over it to
-see what it rests on.
+see what it rests on. The line at the top of the tab adds the whole stash up,
+each yarn by its own weight ("In the stash: 41,300 m · 17.2 kg · ≈ 27 sweaters
+in 84 yarns"); with a filter or a search on, it counts only what is shown.
 
 **Patterns it could knit.** A yarn's form lists the library's patterns it
 could knit: one naming the yarn (**its own yarn**), one calling for its weight

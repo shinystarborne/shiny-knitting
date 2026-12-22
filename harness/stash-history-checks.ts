@@ -105,7 +105,7 @@ export async function verifyStashHistory() {
     tab("stash");
     await waitFor(() => !!document.querySelector('.lib-title [data-mode="yarn"]') && !!cardFor(air.id), "the stash");
     const total = document.querySelector<HTMLElement>('[data-el="total"]')?.textContent ?? "";
-    check(results, "the stash says its metres and weight in all", /^In the stash: [\d,]+ m · [\d.,]+ k?g in \d+ yarns/.test(total), total);
+    check(results, "the stash says its metres, weight and sweaters in all", /^In the stash: [\d,]+ m · [\d.,]+ k?g · ≈ [^·]*sweaters? in \d+ yarns/.test(total), total);
     check(results, "the Stash switches between Yarn, Swatches, History and Statistics: no Ball bands", [...document.querySelectorAll<HTMLElement>(".lib-title [data-mode]")].map((b) => b.dataset.mode).join() === "yarn,swatches,history,stats");
     (cardFor(air.id)!.querySelector("[data-used-up]") as HTMLElement).click();
     await waitFor(() => !!dialog(), "the question");
