@@ -143,7 +143,9 @@ export async function verifyYarnNeed() {
     type("swatch", "");
     type("sts", "22");
     type("rows", "30");
-    for (const [k, v] of [["chest", "92"], ["upperArm", "30"], ["wrist", "16"], ["neck", "36"], ["yokeDepth", "20"], ["armLength", "45"]]) type(k, v);
+    for (const [k, v] of [["chest", "92"], ["upperArm", "30"], ["wrist", "16"], ["neck", "36"], ["yokeDepth", "20"], ["armLength", "45"], ["bodyLength", "35"]]) type(k, v);
+    // Its own fit, not the one another suite left: +10 cm.
+    type("fit", "relaxed");
     await waitFor(() => /About [\d ]+ m/.test(out()), "the sweater's yarn");
     const sweater = Number(/About ([\d ]+) m/.exec(out())![1].replace(/ /g, ""));
     check(results, "a raglan says its yarn too: a DK sweater, over 1 000 m", sweater > 1000 && sweater < 1800 && /DK in the stash/.test(out()), `${sweater} ${out().slice(0, 200)}`);
