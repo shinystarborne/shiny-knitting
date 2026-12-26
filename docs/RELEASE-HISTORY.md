@@ -2,10 +2,12 @@
 
 ## Toward 1.2.0
 
-The betas after [1.1.0](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.1.0), newest first.
+The betas that led to [1.2.0](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.2.0), newest first.
+1.2.0 is everything in them as one release, with a highlight line that is easier to fit to a chart: solid handles,
+one for the height alone, and a line as wide as the page brought to just the chart.
 
 - **[v1.2.0-beta.19](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.2.0-beta.19)** —
-  decreases on the row counter, with a sound and a light on the row before; counters can be duplicated, and have a new layout.
+  decreases on the row counter, with a sound and a light on the row before; counters can be duplicated, and have a new layout. Became 1.2.0.
 - **[v1.2.0-beta.18](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.2.0-beta.18)** —
   a nudge on the wishlist: a yarn's weight, and how many sweaters of that weight the stash already holds.
 - **[v1.2.0-beta.17](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.2.0-beta.17)** —
