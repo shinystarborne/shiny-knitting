@@ -1,115 +1,152 @@
 # Shiny Knitting
 
-A knitting app for Windows: your patterns, projects, yarn and needles in one
-place, with a row counter that follows you through the pattern.
+A free Windows app that keeps your knitting in one place: your patterns, your
+projects, your yarn and your needles. It counts your rows, and a coloured line
+on the pattern shows which row you are on.
 
-**[Download the latest version](https://github.com/shinystarborne/shiny-knitting/releases/latest)**
+**[⬇ Download the latest version](https://github.com/shinystarborne/shiny-knitting/releases/latest)**
+· [First steps](#first-steps) · [Full guide](docs/GUIDE.md)
 
----
+![A project's page: a row counter, a note and the yarn on its board, and the pattern beside it with a red line over the chart row being knitted](docs/pictures/project.png)
 
-## What it does
-
-**Patterns and books.** Add your PDF and EPUB patterns and books; they are
-kept safe in the app's own library. Find them again by designer, needle size,
-yarn weight, difficulty, tags or a search. Every pattern gets a cover from its
-own first page.
-
-**Reading.** Open a pattern to read it, with a highlight line you move row by
-row, a row counter (and counters of your own for repeats), bookmarks, notes,
-highlights and drawings on the page, and pins: a part of a page kept at hand,
-such as a chart or a size table. Choose your size, and its numbers are marked
-all through the pattern. Point at an abbreviation (ssk, k2tog, w&t…) to see what
-it means.
-
-**Projects.** Each project has its own page and board: its pattern, yarn,
-needles, gauge swatch, notes, photos and a log of how it went. The time spent
-knitting is counted, and what it cost. Finished projects keep their story.
-
-**Yarn stash.** What yarn you have, how much is left, where it is kept, and
-what it is meant for. Fill a yarn in from a photo of its ball band. Deadstock
-and cone yarn are counted by weight. Statistics show how much is in the stash,
-what came in and went out each month, what was spent, and your goals for the
-year.
-
-**Needles and hooks.** Every size and length you own, sets included, and which
-are in use on which project.
-
-**People.** Measurements of the people you knit for, each one drawn so you know
-how to take it.
-
-**Constructors.** A top-down raglan or cardigan, a round yoke, and socks, worked
-out from someone's measurements and your gauge, with the steps written out and
-saved to a project as a checklist to tick off. Also: stitches for a size,
-increasing evenly, a pattern at another gauge, and yarns held together.
-
-**Charts.** Draw colourwork and lace charts, round yokes too, then see them
-knitted up, read them row by row in words, print them, and knit from them on a
-project's page. Lace is drawn in its stitch symbols, and every row is checked
-against the stitches the row before left. **Crochet diagrams** are written as a
-pattern writes them, `ch 3, 11 dc in ring`, and drawn in crochet symbols, in
-rounds, rows or along a spiral. The **Charts** tab keeps the charts
-you knit or crochet from as pictures, to look at big or put on a project's
-board.
-
-**Also:** cheatsheets (pages kept to look things up in), masterclasses (videos
-you learn from), inspiration boards, a wishlist and your favourite shops, and
-Ravelry search.
-
-For everything in detail, see the **[full guide](docs/GUIDE.md)**.
+*A project's page: the row counter in the middle, and the pattern on the right
+with the line on the row being knitted.*
 
 ---
 
-## Getting started
+## Install it
 
-1. Download **Shiny Knitting_…_x64-setup.exe** from the
-   [latest release](https://github.com/shinystarborne/shiny-knitting/releases/latest)
-   and run it. No administrator rights are needed.
-2. If Windows shows "Windows protected your PC", choose **More info**, then
-   **Run anyway**: the installer isn't signed, which is why Windows asks.
-3. Open the app and press **+ Add pattern**, or **Add folder…** to bring in a
-   whole folder at once.
+You need a computer with Windows 10 or 11 (64-bit). There is no version for
+Mac, phones or tablets.
+
+1. Open the [latest release](https://github.com/shinystarborne/shiny-knitting/releases/latest)
+   and, under **Assets**, click the file ending in **x64-setup.exe**.
+2. Run the downloaded file.
+3. Windows may say **"Windows protected your PC"**. It says this about apps that
+   are not signed with a paid certificate, and this one is not. Click
+   **More info**, then **Run anyway**.
+
+You don't need an account or administrator rights.
+
+---
+
+## First steps
+
+From a pattern to the first counted row:
+
+1. **Add a pattern.** In the **Patterns** tab, press **+ Add pattern**, choose a
+   PDF or EPUB file, and press **Add to library**. The app makes its own copy.
+   For many patterns at once, use **Add folder…**.
+2. **Start a project.** Click the pattern to open it, then press
+   **+ Start a project** at the side, and **Start project**. Needles and yarn can
+   be added now, later or never.
+3. **Open the project.** Go to the **Projects** tab and click it. The pattern is
+   on the right. The empty space in the middle is the project's **board**, for
+   anything you want at hand.
+4. **Add the row counter.** Press **Counter** in the board's toolbar. Press
+   **+** or the `J` key after each row; `K` takes one back.
+5. **Show the line.** Press **Line** above the pattern and tick **Show line**.
+   From now on it moves down by itself each time you count a row.
+
+**Knitting from a chart?** Fit the line to one row of it:
+
+- Drag the round **●** to the left edge of the chart, and **◢** to its right edge.
+- Drag **↕** until the line is as tall as one row.
+- In the **Line** settings, tick **Rows go up the page (a chart)**, as charts are
+  read from the bottom up.
+
+Everything is saved as you go. Next time, the count and the line are where you
+left them.
+
+> **No counter or line to be seen?** They are on a project's page. A pattern
+> opened from the **Patterns** tab is only for reading and making notes.
+
+---
+
+## What each tab is for
+
+| Tab | What it is for |
+| --- | --- |
+| **Patterns** | Your PDF and EPUB patterns and books. Search them, or filter by designer, needle size, yarn weight, difficulty and tags. |
+| **Projects** | What you are knitting, what you plan to, and what you have finished. Each project has a board, a log and a row counter. |
+| **People** | The people you knit for, and their measurements. |
+| **Constructors** | Calculators for sweaters, socks, hats, gauge and yarns held together, and a place to draw your own charts. |
+| **Charts** | Pictures of the charts you knit or crochet from. |
+| **Cheatsheets** | Abbreviations, chart symbols, and any page you often look things up in. |
+| **Masterclasses** | Videos you learn from. |
+| **Ravelry** | Search Ravelry's patterns. Needs a Ravelry account. |
+| **Inspiration** | Boards for ideas. |
+| **Stash** | The yarn you have, how much is left, and what it could become. |
+| **Needles & hooks** | The needles and hooks you own, and which are in use. |
+| **Wishlist** | What you would like to buy. |
+| **Shops** | Your favourite yarn shops. |
+
+You don't need them all. **Settings** (the gear at the top right) **→ Tabs**
+hides the ones you don't use, and nothing in them is lost.
+
+---
+
+## Good to know while knitting
+
+- **Count parts separately.** **+ Add** on the row counter makes a counter for a
+  sleeve or a 12-row repeat. It can also play a sound when it is time to
+  decrease.
+- **Count while watching something.** **⧉** on the row counter opens it in a
+  small window that stays on top of other programs.
+- **Mark your size.** Choose your size, and its numbers are marked all through
+  the pattern.
+- **Forgot what ssk means?** Point at an abbreviation in the pattern to see.
+- **Write on the pattern.** Highlight, draw and add notes. The pattern's own file
+  is never changed.
+- **Keep a chart in view.** **📌** pins a part of a page, so it stays on screen
+  while you scroll.
+
+The [full guide](docs/GUIDE.md) explains everything in detail.
 
 ---
 
 ## Your data
 
-Everything you add stays on your computer, in the app's own folder
-(`%APPDATA%\com.shiny.knittingapp`). Nothing is sent anywhere unless you use
-one of the features that go online (below).
+**Everything stays on your computer.** There is no account, and your library is
+not uploaded anywhere.
 
-**Backups.** In **Settings → Backup**, **Make a backup…** saves your whole
-library (every pattern, photo and note) to one zip file. Keep it somewhere
-other than this computer. **Restore a backup…** reads one back in, after saving
-what is there first.
+**Make a backup now and then.** **Settings → Backup → Make a backup…** saves
+everything (patterns, photos, notes and counts) in one file. Keep it somewhere
+else, such as a USB stick or a cloud folder. **Restore a backup…** brings it all
+back, on a new computer too.
 
-**Online, only when you use it:**
+The app goes online only for these:
 
-- **Updates.** The app looks for a new version at start and every hour (you
-  can switch this off in Settings).
-- **Describing with a model.** Off unless you switch it on in Settings. It sends
-  the first pages of a pattern (or a ball band's photo) to the language model
-  you choose: one on your own computer, or an online service.
-- **Ravelry, shops and the wishlist** reach those sites when you search or add
-  a link.
+- **Updates.** It asks GitHub for a new version when it starts and every hour.
+  This can be switched off in Settings.
+- **Links, shops, videos and Ravelry**, when you add or open them.
+- **Describing patterns with an AI model.** This fills in a pattern's details for
+  you. It is **off** unless you switch it on and choose a model, either on your
+  own computer or an online service. The first pages of a pattern, or the photo
+  of a yarn's label, are then sent to that model.
 
 ---
 
 ## Updates
 
-When a new version is out, the app says so and installs it in one click; your
-library is kept. If something goes wrong after an update, **Settings → Go back
-to the previous version…** installs the version before. If the app doesn't
-open at all after an update, it offers to go back the next time you start it.
+When there is a new version, the app tells you and installs it when you press
+**Update now**. Your library is kept.
 
-[What changed in each version](https://github.com/shinystarborne/shiny-knitting/releases)
+If a new version causes trouble, **Settings → Go back to the previous version…**
+brings the old one back.
+
+See [what changed in each version](https://github.com/shinystarborne/shiny-knitting/releases).
 
 ---
 
-## Questions and ideas
+## Something wrong, or an idea?
 
-Found something that doesn't work, or have an idea?
-[Open an issue](https://github.com/shinystarborne/shiny-knitting/issues).
+[Open an issue](https://github.com/shinystarborne/shiny-knitting/issues) and say
+what you did and what happened. The version number, in Settings, helps too.
+Issues are public, so leave out anything private.
 
-## Licence
+For a security problem, please [report it privately](SECURITY.md).
+
+---
 
 Free to use, change and share under the [MIT licence](LICENSE).
