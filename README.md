@@ -46,12 +46,14 @@ From a pattern to the first counted row:
 4. **Add the row counter.** Press **Counter** in the board's toolbar. Press
    **+** or the `J` key after each row; `K` takes one back.
 5. **Show the line.** Press **Line** above the pattern and tick **Show line**.
-   From now on it moves down by itself each time you count a row.
+   It starts very thin: drag the round **●** to the row you are on, and **↕**
+   until the line is as tall as one row. Each row you count then moves it one
+   row on.
 
-**Knitting from a chart?** Fit the line to one row of it:
+**Knitting from a chart?** Two more things:
 
-- Drag the round **●** to the left edge of the chart, and **◢** to its right edge.
-- Drag **↕** until the line is as tall as one row.
+- Make the line as wide as the chart: drag **●** to the chart's left edge, then
+  **◢** to its right edge.
 - In the **Line** settings, tick **Rows go up the page (a chart)**, as charts are
   read from the bottom up.
 
