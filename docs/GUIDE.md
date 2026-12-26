@@ -907,10 +907,14 @@ you want it: press **Line** and tick *Show line*. While it is off the count
 keys just count, and the page stays where it is.
 
 - Drag its round **●** to move it anywhere on the page, across as well as up
-  and down, or onto another page. Drag its corner **◢** to make it wider,
-  narrower, taller or shorter: over just the chart when the chart does not
-  fill the page, and as tall as one of its rows. **Full width of the page**
-  in its settings puts it across the page again.
+  and down, or onto another page. Dragged only up or down, it keeps its place
+  across. Drag **↕** to make it taller or shorter, as tall as one of the
+  chart's rows, and its corner **◢** to make it wider or narrower too.
+- To put it over just the chart when it is as wide as the page: drag **●** to
+  the chart's left edge (the other end stays at the edge of the page), then
+  **◢** to its right edge. **Full width of the page** in its settings puts it
+  across the page again.
+- Zoomed in, **●** and **↕** stay in view, whichever part of the line is.
 - Click the **●**, and it glows: the next click in the pattern puts it there
   (`Esc`: not now). Otherwise a click in the pattern is the pattern's, and
   the line stays on the row being knitted.
@@ -922,10 +926,11 @@ keys just count, and the page stays where it is.
   brings it back into view.
 - `Shift`+`↑`/`↓` moves the line itself, `PageUp`/`PageDown` scroll the
   pattern.
-- Double-click the **●**, or press "Line", for its settings: show it,
-  **Full width of the page**, **Show the line**, colour, opacity,
-  smooth movement, and **Rows go up the page (a chart)**: a chart is read
-  from the bottom row up, so counting a row steps the line up rather than down.
+- Double-click the **●**, or press "Line", for its settings: show it, its
+  **height** (a slider, and a box for the exact number of pixels), **Full
+  width of the page**, **Show the line**, colour, opacity, smooth movement,
+  and **Rows go up the page (a chart)**: a chart is read from the bottom row
+  up, so counting a row steps the line up rather than down.
 - The pattern opens, and comes back from being hidden or minimised, with the
   line in view; rows counted while it was minimised have moved it on.
 

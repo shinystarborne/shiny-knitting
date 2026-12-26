@@ -671,6 +671,10 @@ kbd {
 .epub-chapters { max-width: 1100px; }
 .pdf-page {
   position: relative;
+  /* Centred by its margins, not only by the column: zoomed wider than the
+     pane, a page centred by the column spills out on the left too, where
+     nothing can scroll to. Auto margins give way and it starts at the left. */
+  margin-inline: auto;
   background: #fff;
   border-radius: 4px;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
@@ -1370,14 +1374,22 @@ kbd {
 }
 .highlight-line {
   position: absolute;
-  /* Thickness is set inline; this is a fallback before the first paint. */
+  /* Its height is set inline; this is a fallback before the first paint. */
   height: 3px;
   border-radius: 2px;
   /* The band itself does not take the pointer: at any real thickness it sits
      over a lot of the chart, and a band that swallowed clicks would make the
      words under it unselectable -- which is exactly what the grip exists to
-     avoid, so only the grip (below) takes pointer events. */
+     avoid, so only the handles (below) take pointer events. */
   pointer-events: none;
+}
+/* The colour, as see-through as it is set to be. A layer of its own, so the
+   handles beside it stay solid. */
+.highlight-band {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-color: var(--line-color);
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18);
 }
 /* Readied by a click on its grip: the next click in the pattern puts it there. */
@@ -1388,38 +1400,49 @@ kbd {
   outline: 2px solid #fff;
   outline-offset: 3px;
 }
-.highlight-grip {
+/* The handles: the parts of the line that do take the pointer -- see the note
+   on .highlight-line. Solid, with a light ring in a dark one, so they show on
+   paper and on a dark chart alike. Where each stands along the line, and
+   these widths, are highlight.ts's (placeHandles). */
+.highlight-grip,
+.highlight-size,
+.highlight-tall {
   position: absolute;
-  left: -6px;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.65), 0 2px 5px rgba(0, 0, 0, 0.4);
+  pointer-events: auto;
+  touch-action: none;
+}
+.highlight-grip {
   top: 50%;
   transform: translateY(-50%);
-  width: 14px;
-  height: 14px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
-  background: inherit;
-  border: 2px solid rgba(255, 255, 255, 0.85);
-  /* The one part of the line that does take the pointer -- see the note on
-     .highlight-line. */
-  pointer-events: auto;
+  background-color: var(--line-color);
   cursor: move;
-  touch-action: none;
 }
 body.dragging-highlight { cursor: move; user-select: none; }
 body.sizing-highlight { cursor: nwse-resize; user-select: none; }
-/* The corner that sizes the line: wider, narrower, taller, shorter. */
-.highlight-size {
-  position: absolute;
-  right: -6px;
-  bottom: -6px;
-  width: 12px;
-  height: 12px;
-  border-radius: 2px;
-  background: inherit;
-  border: 2px solid rgba(255, 255, 255, 0.85);
-  pointer-events: auto;
-  cursor: nwse-resize;
-  touch-action: none;
+body.heightening-highlight { cursor: ns-resize; user-select: none; }
+/* The corner makes the line wider or narrower, taller or shorter; the
+   up-and-down handle only taller or shorter. Dark on white, whatever the
+   line's colour. */
+.highlight-size,
+.highlight-tall {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  border-radius: 4px;
+  background: #fff;
 }
+.highlight-size { bottom: -12px; height: 18px; cursor: nwse-resize; }
+.highlight-tall { bottom: -12px; height: 24px; cursor: ns-resize; }
+.highlight-size svg,
+.highlight-tall svg { display: block; fill: #1a1d23; pointer-events: none; }
+.highlight-size svg { width: 9px; height: 9px; }
+.highlight-tall svg { width: 10px; height: 16px; }
 .panel-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
 
 .highlight-panel {
@@ -1456,12 +1479,12 @@ body.sizing-highlight { cursor: nwse-resize; user-select: none; }
 .highlight-panel em { font-style: normal; color: var(--text); }
 
 /*
-  The thickness row carries a slider and a number box, because the useful range
-  runs from a hairline to a band that covers a whole block of text and a
-  slider alone is a poor way to hit an exact height.
+  The height has a slider and a number box, because the useful range runs from
+  a hairline to a band that covers a whole block of text and a slider alone is
+  a poor way to hit an exact height.
 */
-.thickness-controls { display: flex; align-items: center; gap: 8px; }
-.thickness-controls input[type="range"] { flex: 1; min-width: 0; }
+.highlight-panel .line-height { display: flex; align-items: center; gap: 8px; }
+.line-height input[type="range"] { flex: 1; min-width: 0; }
 .px-field {
   width: 68px;
   flex: 0 0 auto;
@@ -3270,6 +3293,9 @@ button.link:hover { color: var(--bad-text); text-decoration-color: currentColor;
 .project-main { position: relative; display: flex; min-width: 0; min-height: 0; }
 .project-main > .project-board { flex: 1; }
 .project-pattern {
+  /* A project card's pattern title has this class too, kept on one line: not
+     so in here, where it ran the line's instructions off their panel. */
+  white-space: normal;
   position: relative;
   flex: none;
   width: var(--pattern-width, 50%);

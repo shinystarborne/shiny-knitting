@@ -24,6 +24,9 @@ import { needsText } from "../views/yarn-ideas";
 
 export type Layout = "focus" | "split";
 
+/** The tallest line its slider makes, in pixels: past any chart row, and still fine to set. The number box goes on. */
+const LINE_HEIGHT_SLIDER_MAX = 120;
+
 /**
  * The reading screen: document on one side, tools on the other, with a layout
  * toggle because a chart wants more document width and a text page benefits
@@ -198,6 +201,7 @@ export class ReaderView {
     this.doc.onReflow = () => {
       this.marks?.repaint();
       this.highlight?.layout();
+      this.refreshLineHeight();
       this.refreshPageReadout();
       this.refreshZoomReadout();
       this.rememberZoom();
@@ -227,7 +231,10 @@ export class ReaderView {
       // On the pattern's pages: it scrolls with them, and keeps to its row
       // whatever the window, the pane's width or the zoom.
       this.highlight.attach(this.scroller, this.doc);
-      this.highlight.onChange = (s) => void api.saveHighlight(s);
+      this.highlight.onChange = (s) => {
+        void api.saveHighlight(s);
+        this.refreshLineHeight();
+      };
       this.highlight.onConfigureRequest = () => this.openHighlightPanel();
       // Every row counted moves the line, whatever counted it: the counter's
       // buttons, its keys, or the row keys.
@@ -814,6 +821,13 @@ export class ReaderView {
         <span>Show line</span>
         <input type="checkbox" data-f="enabled" ${s.enabled ? "checked" : ""} />
       </label>
+      <div class="row" title="Sized to one row of the chart, the line moves a row with each count">
+        <span>Height, in pixels</span>
+        <span class="line-height">
+          <input type="range" data-line-height="range" min="3" max="${LINE_HEIGHT_SLIDER_MAX}" step="0.5" aria-label="Height of the line" />
+          <input type="number" class="px-field" data-line-height="number" min="3" step="0.1" aria-label="Height of the line in pixels" />
+        </span>
+      </div>
       <div class="row panel-buttons">
         <button class="ghost" data-act="line-full" title="Stretch across the full page width">Full width of the page</button>
         <button class="ghost" data-act="line-show" title="Scroll to the line">Show the line</button>
@@ -840,8 +854,9 @@ export class ReaderView {
       </label>
       <p class="hint">
         The line scrolls with the pattern and stays on its row. Drag
-        <b>●</b> to move it and <b>◢</b> to resize it; sized to one chart row,
-        each count moves it one row. <kbd>Shift</kbd> with the count key
+        <b>●</b> to move it, <b>↕</b> to change its height and <b>◢</b> to
+        change its width too; sized to one chart row, each count moves it one
+        row. <kbd>Shift</kbd> with the count key
         counts without moving it; <kbd>Alt</kbd> moves it without counting.
         Double-click <b>●</b> to reopen this panel.
       </p>
@@ -863,6 +878,25 @@ export class ReaderView {
       if (line.placeIfNew()) line.flush();
       line.show(true);
     });
+
+    // The height as it is on screen now: the slider to find it, the number to
+    // hit it exactly, as a pixel off a row is a row off a dozen rows on.
+    panel.querySelectorAll<HTMLInputElement>("[data-line-height]").forEach((input) => {
+      const set = () => {
+        const line = this.highlight!;
+        const px = Number.parseFloat(input.value);
+        if (!Number.isFinite(px)) return;
+        line.placeIfNew();
+        line.setHeightPx(px);
+        this.refreshLineHeight(input);
+      };
+      input.addEventListener("input", set);
+      input.addEventListener("change", () => {
+        set();
+        this.highlight!.flush();
+      });
+    });
+    this.refreshLineHeight();
 
     panel.querySelectorAll<HTMLInputElement>("[data-f]").forEach((input) => {
       const field = (input.dataset.f ?? "") as keyof HighlightSettings;
@@ -886,6 +920,16 @@ export class ReaderView {
       input.addEventListener("input", handler);
       input.addEventListener("change", handler);
     });
+  }
+
+  /** The line's height in its settings, as it is now: all but the field being typed in. */
+  private refreshLineHeight(typing?: HTMLInputElement): void {
+    const line = this.highlight;
+    const fields = this.root.querySelectorAll<HTMLInputElement>(".highlight-panel [data-line-height]");
+    if (!line?.placed || !line.heightPx) return;
+    for (const field of fields) {
+      if (field !== typing) field.value = String(Math.round(line.heightPx * 10) / 10);
+    }
   }
 
   private updatePanelReadout(panel: HTMLElement, s: HighlightSettings): void {

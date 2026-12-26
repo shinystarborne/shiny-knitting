@@ -11,6 +11,26 @@ export interface LineDoc {
 const MIN_W = 0.02;
 const MIN_H_PX = 3;
 
+/** The handles' widths (as in styles.css), and how far the round grip stands out to the line's left. */
+const GRIP_W = 20;
+const TALL_W = 18;
+const GRIP_OUT = 14;
+/** How much of the corner lies over the line, and how much past its end. */
+const CORNER_IN = 6;
+const CORNER_OUT = 12;
+
+/** Moved less than this across, a drag is up or down only: the line keeps its columns. */
+const ACROSS_PX = 10;
+
+type Drag = "move" | "size" | "height";
+
+/** On the page's body while a handle is dragged: the pointer it shows. */
+const DRAG_CLASS: Record<Drag, string> = {
+  move: "dragging-highlight",
+  size: "sizing-highlight",
+  height: "heightening-highlight",
+};
+
 /**
  * The highlight line: a band on a page of the pattern, marking the row being
  * knitted.
@@ -24,32 +44,49 @@ const MIN_H_PX = 3;
  * Supported interactions:
  *  - Each row counted moves it its own height along the page (on to the
  *    next page past the end of one), bringing it into view
- *  - The round grip moves it anywhere on the page, or onto another page;
+ *  - The round grip moves it anywhere on the page, or onto another page. It
+ *    is the line's left end: a line with no room to move across, as wide as
+ *    its page, has that end brought in, its right end staying at the page's
+ *    edge. A drag that is only up or down keeps the line's columns;
  *    clicked, it readies the line, and the next click in the pattern puts it
  *    there
- *  - The corner handle makes it wider, narrower, taller or shorter: as wide
- *    as the chart, as tall as one of its rows
+ *  - The up-and-down handle makes it taller or shorter, as tall as one of the
+ *    chart's rows, and leaves its width alone
+ *  - The corner handle makes it wider or narrower too, as wide as the chart
+ *
+ * The handles are solid however see-through the line is, and stand at its
+ * ends, clear of the stitches. On a page zoomed wider than the pane, the grip
+ * and the up-and-down handle stay in the part of the line in view.
  */
 export class HighlightLine {
   private host: HTMLDivElement;
   private el: HTMLDivElement;
+  /** The colour itself, see-through; the handles beside it are not. */
+  private band: HTMLDivElement;
   private grip: HTMLDivElement;
+  private tall: HTMLDivElement;
   private sizer: HTMLDivElement;
   private settings: HighlightSettings;
   private scroller: HTMLElement | null = null;
   private doc: LineDoc | null = null;
 
-  /** A drag of the grip (move) or the corner (size), and where it took hold. */
-  private dragging: "move" | "size" | null = null;
+  /** A drag of the grip (move), the corner (size) or the up-and-down handle (height), and where it took hold. */
+  private dragging: Drag | null = null;
   private grabX = 0;
   private grabY = 0;
   private pressX = 0;
   private pressY = 0;
   private moved = false;
+  /** The drag has gone across, not only up or down. */
+  private across = false;
+  /** The line's width as a drag took hold, which it has again wherever there is room for it. */
+  private grabW = 0;
   /** Readied by a click on the grip: the next click in the content puts the line there. */
   private ready = false;
   /** Where a smooth scroll still under way is going, so steps taken during it add up. */
   private scrollGoal: number | null = null;
+  /** How far the pane was scrolled sideways when the handles were last placed. */
+  private seenLeft = 0;
   /** Cancels an in-flight smooth scroll when a new movement starts. */
   private animToken = 0;
   private observer: ResizeObserver | null = null;
@@ -66,6 +103,10 @@ export class HighlightLine {
     this.el.setAttribute("aria-label", "Highlight line");
     this.el.tabIndex = 0;
 
+    this.band = document.createElement("div");
+    this.band.className = "highlight-band";
+    this.el.appendChild(this.band);
+
     this.grip = document.createElement("div");
     this.grip.className = "highlight-grip";
     this.el.appendChild(this.grip);
@@ -73,7 +114,14 @@ export class HighlightLine {
     this.sizer = document.createElement("div");
     this.sizer.className = "highlight-size";
     this.sizer.title = "Drag to resize the line, e.g. as wide as the chart and as tall as one row";
+    this.sizer.innerHTML = `<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M10 0V10H0Z"/></svg>`;
     this.el.appendChild(this.sizer);
+
+    this.tall = document.createElement("div");
+    this.tall.className = "highlight-tall";
+    this.tall.title = "Drag to change the line's height, e.g. to one row of the chart";
+    this.tall.innerHTML = `<svg viewBox="0 0 10 16" aria-hidden="true"><path d="M5 0L10 6H6.2V10H10L5 16L0 10H3.8V6H0Z"/></svg>`;
+    this.el.appendChild(this.tall);
 
     this.host.appendChild(this.el);
     this.setReady(false);
@@ -99,6 +147,7 @@ export class HighlightLine {
     // under way would otherwise keep writing over it.
     scroller.addEventListener("wheel", this.cancelAnimation, { passive: true });
     scroller.addEventListener("touchstart", this.cancelAnimation, { passive: true });
+    scroller.addEventListener("scroll", this.followSideways, { passive: true });
     this.apply();
   }
 
@@ -108,6 +157,7 @@ export class HighlightLine {
     if (this.scroller) {
       this.scroller.removeEventListener("wheel", this.cancelAnimation);
       this.scroller.removeEventListener("touchstart", this.cancelAnimation);
+      this.scroller.removeEventListener("scroll", this.followSideways);
     }
     this.host.remove();
   }
@@ -115,6 +165,11 @@ export class HighlightLine {
   private cancelAnimation = (): void => {
     this.animToken++;
     this.scrollGoal = null;
+  };
+
+  /** Scrolled sideways, the handles stay in view; up and down, they go with the line. */
+  private followSideways = (): void => {
+    if (this.scroller && this.scroller.scrollLeft !== this.seenLeft) this.placeHandles();
   };
 
   update(settings: HighlightSettings): void {
@@ -139,8 +194,8 @@ export class HighlightLine {
   private apply(): void {
     const s = this.settings;
     this.host.style.display = s.enabled ? "block" : "none";
-    this.el.style.background = s.color;
-    this.el.style.opacity = String(s.opacity);
+    this.el.style.setProperty("--line-color", s.color);
+    this.band.style.opacity = String(s.opacity);
     this.layout();
   }
 
@@ -215,6 +270,33 @@ export class HighlightLine {
     this.el.style.width = `${Math.max(4, s.boxW * box.width)}px`;
     this.el.style.height = `${Math.max(1, s.boxH * box.height)}px`;
     this.el.setAttribute("aria-valuenow", `${s.page}:${Math.round(s.boxY * 1000) / 10}`);
+    this.placeHandles();
+  }
+
+  /**
+   * Puts the handles at the line's ends: the grip out to the left, the corner
+   * at the end, and the up-and-down handle past the corner, or just before it
+   * where the pane has no room for it there. The grip and the up-and-down
+   * handle are kept within the pane when the line reaches out of it.
+   */
+  private placeHandles(): void {
+    const scroller = this.scroller;
+    if (!scroller) return;
+    this.seenLeft = scroller.scrollLeft;
+    const left = Number.parseFloat(this.el.style.left) || 0;
+    const width = Number.parseFloat(this.el.style.width) || 0;
+    // The pane's edges, as seen from the line's left end.
+    const paneLeft = scroller.scrollLeft - left;
+    const paneRight = paneLeft + scroller.clientWidth;
+    const grip = clamp(paneLeft + 2, -GRIP_OUT, width);
+    this.grip.style.left = `${grip}px`;
+    this.sizer.style.left = `${width - CORNER_IN}px`;
+    const past = width + CORNER_OUT + 2;
+    const tall =
+      past + TALL_W + 2 <= paneRight
+        ? past
+        : Math.max(grip + GRIP_W + 2, Math.min(width - CORNER_IN - 4, paneRight - 2) - TALL_W);
+    this.tall.style.left = `${tall}px`;
   }
 
   /** The line's top in the scrolling content, in pixels. */
@@ -235,35 +317,44 @@ export class HighlightLine {
   private bindEvents(): void {
     // The grip moves the line; the band itself takes no pointer, so the words
     // under it can still be selected and marked.
-    const start = (kind: "move" | "size") => (e: PointerEvent) => {
+    const start = (kind: Drag) => (e: PointerEvent) => {
       e.preventDefault();
       e.stopPropagation();
       this.dragging = kind;
       this.pressX = e.clientX;
       this.pressY = e.clientY;
       this.moved = false;
+      this.across = false;
+      this.grabW = this.settings.boxW;
       const r = this.el.getBoundingClientRect();
-      this.grabX = e.clientX - r.left;
-      this.grabY = e.clientY - r.top;
+      // Held where it was taken hold of, so nothing jumps to the pointer:
+      // from the line's top left when moved, its bottom right when sized. A
+      // grip kept in view is away from the line's left end, which comes to it.
+      const end = r.left + (Number.parseFloat(this.grip.style.left) || 0) + GRIP_OUT;
+      this.grabX = e.clientX - (kind === "move" ? end : r.right);
+      this.grabY = e.clientY - (kind === "move" ? r.top : r.bottom);
       try {
         (e.target as HTMLElement).setPointerCapture(e.pointerId);
       } catch {
         // A pointer the browser no longer counts as down: the drag still works.
       }
-      document.body.classList.add(kind === "move" ? "dragging-highlight" : "sizing-highlight");
+      document.body.classList.add(DRAG_CLASS[kind]);
     };
     this.grip.addEventListener("pointerdown", start("move"));
     this.sizer.addEventListener("pointerdown", start("size"));
+    this.tall.addEventListener("pointerdown", start("height"));
 
     const move = (e: PointerEvent) => {
       if (!this.dragging) return;
       if (!this.moved && Math.hypot(e.clientX - this.pressX, e.clientY - this.pressY) < 3) return;
       this.moved = true;
-      if (this.dragging === "move") this.moveTo(e.clientX - this.grabX, e.clientY - this.grabY);
-      else this.sizeTo(e.clientX, e.clientY);
+      const x = e.clientX - this.grabX;
+      const y = e.clientY - this.grabY;
+      this.across ||= Math.abs(e.clientX - this.pressX) >= ACROSS_PX;
+      if (this.dragging === "move") this.moveTo(this.across ? x : null, y, this.grabW);
+      else if (this.dragging === "size") this.sizeTo(x, y);
+      else this.heightTo(y);
     };
-    this.grip.addEventListener("pointermove", move);
-    this.sizer.addEventListener("pointermove", move);
 
     const end = (e: PointerEvent) => {
       const kind = this.dragging;
@@ -274,7 +365,7 @@ export class HighlightLine {
       } catch {
         // Never captured: nothing to let go.
       }
-      document.body.classList.remove("dragging-highlight", "sizing-highlight");
+      document.body.classList.remove(...Object.values(DRAG_CLASS));
       // A press on the grip that did not move is a click: it readies the line
       // to be put somewhere, or lets it go again.
       if (!this.moved) {
@@ -284,7 +375,8 @@ export class HighlightLine {
       this.setReady(false);
       this.flush();
     };
-    for (const h of [this.grip, this.sizer]) {
+    for (const h of [this.grip, this.sizer, this.tall]) {
+      h.addEventListener("pointermove", move);
       h.addEventListener("pointerup", end);
       h.addEventListener("pointercancel", end);
     }
@@ -310,13 +402,20 @@ export class HighlightLine {
     return best;
   }
 
-  /** Moves the line's top-left corner to a point on screen: onto the page there. */
-  moveTo(clientLeft: number, clientTop: number): void {
+  /**
+   * Moves the line's top-left corner to a point on screen: onto the page
+   * there, or only up or down with no place across. As wide as asked, or as
+   * far as the page's right edge.
+   */
+  moveTo(clientLeft: number | null, clientTop: number, boxW = this.settings.boxW): void {
     const s = this.settings;
     const at = this.pageAtClient(clientTop + this.heightPx / 2);
     if (!at) return;
     s.page = at.page;
-    s.boxX = clamp((clientLeft - at.rect.left) / at.rect.width, 0, 1 - s.boxW);
+    if (clientLeft !== null) {
+      s.boxX = clamp((clientLeft - at.rect.left) / at.rect.width, 0, 1 - MIN_W);
+      s.boxW = Math.min(boxW, 1 - s.boxX);
+    }
     s.boxY = clamp((clientTop - at.rect.top) / at.rect.height, 0, 1 - s.boxH);
     this.layout();
   }
@@ -327,9 +426,24 @@ export class HighlightLine {
     const rect = this.doc?.pageElement(s.page)?.getBoundingClientRect();
     if (!rect || !rect.width || !rect.height) return;
     const left = rect.left + s.boxX * rect.width;
-    const top = rect.top + s.boxY * rect.height;
     s.boxW = clamp((clientRight - left) / rect.width, MIN_W, 1 - s.boxX);
-    s.boxH = clamp((clientBottom - top) / rect.height, MIN_H_PX / rect.height, 1 - s.boxY);
+    this.heightTo(clientBottom);
+  }
+
+  /** Makes the line reach down to a height on screen: taller or shorter, as wide as it was. */
+  heightTo(clientBottom: number): void {
+    const s = this.settings;
+    const rect = this.doc?.pageElement(s.page)?.getBoundingClientRect();
+    if (!rect || !rect.height) return;
+    this.setHeightPx(clientBottom - (rect.top + s.boxY * rect.height));
+  }
+
+  /** Makes the line so many pixels tall, at the size its page is shown now. */
+  setHeightPx(px: number): void {
+    const s = this.settings;
+    const height = this.doc?.pageElement(s.page)?.getBoundingClientRect().height;
+    if (!height || !Number.isFinite(px)) return;
+    s.boxH = clamp(px / height, MIN_H_PX / height, 1 - s.boxY);
     this.layout();
   }
 

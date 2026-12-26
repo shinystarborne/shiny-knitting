@@ -164,6 +164,86 @@ export async function verifyChartLine() {
     const kept = store.highlights.get(pattern)! as Highlight & { boxX?: number; boxW?: number; page?: number };
     check(results, "…kept as its page and its box there", (kept.page ?? 0) >= 1 && (kept.boxW ?? 1) < 0.9, JSON.stringify({ page: kept.page, boxW: kept.boxW }));
 
+    // Easy to see and to take hold of: solid beside a see-through line, and what is under the pointer there.
+    const tall = document.querySelector<HTMLElement>(".project-page .highlight-tall")!;
+    const band = document.querySelector<HTMLElement>(".project-page .highlight-band")!;
+    const middle = (el: HTMLElement) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    };
+    const reached = (el: HTMLElement) => {
+      const at = middle(el);
+      return el.contains(document.elementFromPoint(at.x, at.y));
+    };
+    scroller().scrollTop = top() - 150;
+    await wait(150);
+    check(results, "its handles are solid, however see-through the line is", getComputedStyle(line()!).opacity === "1" && Number(getComputedStyle(band).opacity) < 1, `${getComputedStyle(line()!).opacity}, ${getComputedStyle(band).opacity}`);
+    check(results, "…and nothing lies over them", reached(grip) && reached(sizer) && reached(tall), `${reached(grip)}, ${reached(sizer)}, ${reached(tall)}`);
+
+    const drag = (el: HTMLElement, dx: number, dy: number) => {
+      const from = middle(el);
+      const send = (type: string, x: number, y: number) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 13, clientX: x, clientY: y }));
+      send("pointerdown", from.x, from.y);
+      send("pointermove", from.x + dx, from.y + dy);
+      send("pointerup", from.x + dx, from.y + dy);
+    };
+    const w1 = lr().width;
+    const h1 = lr().height;
+    drag(tall, 40, 15);
+    await wait(100);
+    check(results, "the up-and-down handle makes it taller by as much as it is dragged, and no wider", Math.abs(lr().height - h1 - 15) <= 0.5 && Math.abs(lr().width - w1) <= 0.5, `${w1} × ${h1} → ${lr().width} × ${lr().height}`);
+
+    // Its height in the settings: as dragged, and set there to the pixel.
+    document.querySelector<HTMLElement>('.project-page [data-act="highlight-cfg"]')!.click();
+    const field = (kind: string) => document.querySelector<HTMLInputElement>(`.project-page [data-line-height="${kind}"]`)!;
+    check(results, "its settings have its height, as dragged", Math.abs(Number(field("number").value) - lr().height) <= 0.06, `${field("number").value}, ${lr().height}`);
+    const hint = document.querySelector<HTMLElement>(".project-page .highlight-panel .hint")!;
+    check(results, "…and what each handle does, wrapped to be read whole", hint.scrollWidth <= hint.clientWidth && hint.textContent!.includes("↕"), `${hint.scrollWidth} in ${hint.clientWidth}`);
+    field("number").value = "20.5";
+    field("number").dispatchEvent(new Event("input", { bubbles: true }));
+    field("number").dispatchEvent(new Event("change", { bubbles: true }));
+    check(results, "…a number there sets it, the slider going with it", Math.abs(lr().height - 20.5) <= 0.1 && field("range").value === "20.5", `${lr().height}, ${field("range").value}`);
+    const keptHeight = () => ((store.highlights.get(pattern) as Highlight & { boxH?: number }).boxH ?? 0) * page1().getBoundingClientRect().height;
+    await waitFor(() => Math.abs(keptHeight() - 20.5) <= 0.1, "the line's height to be kept", 3000);
+    check(results, "…and it is kept", true);
+    document.querySelector<HTMLElement>('.project-page [data-act="close-panel"]')!.click();
+
+    // As wide as the page, there is no room to move it across: its left end moves in.
+    document.querySelector<HTMLElement>('.project-page [data-act="line-full"]')!.click();
+    await wait(50);
+    const full = { left: lr().left, right: lr().right, top: lr().top };
+    drag(grip, 5, 30);
+    await wait(100);
+    check(results, "as wide as the page, it is dragged down, a little sideways not counting", Math.abs(lr().top - full.top - 30) <= 1 && Math.abs(lr().left - full.left) <= 0.5 && Math.abs(lr().right - full.right) <= 0.5, `${full.left}, ${full.top} → ${lr().left}, ${lr().top}`);
+    drag(grip, 80, 0);
+    await wait(100);
+    check(results, "…and dragged across its left end moves in, to where the chart starts", Math.abs(lr().left - full.left - 80) <= 2 && Math.abs(lr().right - full.right) <= 1, `${full.left}–${full.right} → ${lr().left}–${lr().right}`);
+
+    // Across a page zoomed wider than the pane: the ends out of view, the handles not.
+    document.querySelector<HTMLElement>('.project-page [data-act="line-full"]')!.click();
+    for (let i = 0; i < 4; i++) document.querySelector<HTMLElement>('.project-page .project-pattern [data-act="zoom-in"]')!.click();
+    await waitFor(() => lr().width > scroller().clientWidth + 60, "the page zoomed in");
+    await wait(300);
+    const within = (el: HTMLElement) => {
+      const r = el.getBoundingClientRect();
+      const s = scroller().getBoundingClientRect();
+      return r.left >= s.left && r.right <= s.left + scroller().clientWidth;
+    };
+    scroller().scrollLeft = 0;
+    await wait(150);
+    check(results, "zoomed in, the page can be scrolled to its left edge", page1().getBoundingClientRect().left >= scroller().getBoundingClientRect().left, `${page1().getBoundingClientRect().left}, ${scroller().getBoundingClientRect().left}`);
+    const atLeft = within(tall);
+    scroller().scrollLeft = (scroller().scrollWidth - scroller().clientWidth) / 2;
+    await wait(150);
+    check(results, "zoomed in on a line as wide as the page, the handles that move it and change its height stay in view", atLeft && within(tall) && within(grip), `${atLeft}, ${within(tall)}, ${within(grip)}`);
+    const gripLeft = grip.getBoundingClientRect().left;
+    drag(grip, 60, 0);
+    await wait(100);
+    check(results, "…and its left end comes to the grip dragged across, from out of view", Math.abs(lr().left - (gripLeft + 60 + 14)) <= 2, `${gripLeft} → ${lr().left}`);
+    document.querySelector<HTMLElement>('.project-page .project-pattern [data-act="zoom-fit"]')!.click();
+    await waitFor(() => lr().width <= scroller().clientWidth, "the page fitted again");
+    await wait(300);
+
     // Put away and shown again, the pattern is where the knitting is: the same spot under the line.
     for (let i = 0; i < 12; i++) counterBtn("total-inc").click();
     await wait(600);

@@ -78,8 +78,19 @@ export function runRowChecks() {
     check(results, "moved by its grip anywhere on the page, across too", [near(line.current.boxX, 0.3, 0.005), near(line.current.boxY, 0.3, 0.005)], [true, true]);
     line.sizeTo(r.left + 90 + 120, r.top + 300 + 25);
     check(results, "…and sized by its corner: as wide as the chart, as tall as a row", [near(line.current.boxW, 0.4, 0.005), near(line.current.boxH, 0.025, 0.002)], [true, true]);
+    line.heightTo(r.top + 300 + 40);
+    check(results, "…its height alone, by the up-and-down handle: taller, as wide as it was", [near(line.current.boxH, 0.04, 0.002), near(line.current.boxW, 0.4, 0.005)], [true, true]);
+    line.setHeightPx(12.5);
+    check(results, "…or to a number of pixels, parts of one too", near(line.heightPx, 12.5, 0.01), true);
+    line.setHeightPx(0);
+    check(results, "…never too thin to find again", near(line.heightPx, 3, 0.01), true);
+    line.setHeightPx(25);
     line.moveTo(r.left + 90, pages[1].getBoundingClientRect().top + 100);
     check(results, "…dragged down onto the next page, it is on that page", line.current.page, 2);
+    line.moveTo(null, pages[1].getBoundingClientRect().top + 200);
+    check(results, "…moved only up or down, it keeps its columns", [near(line.current.boxX, 0.3, 0.005), near(line.current.boxW, 0.4, 0.005), near(line.current.boxY, 0.2, 0.005)], [true, true, true]);
+    line.moveTo(r.left + 240, pages[1].getBoundingClientRect().top + 200);
+    check(results, "…moved across with no room for all of it, it ends at the page's edge", [near(line.current.boxX, 0.8, 0.005), near(line.current.boxW, 0.2, 0.005)], [true, true]);
     line.fullWidth();
     check(results, "Full width puts it across its page", [line.current.boxX, line.current.boxW], [0, 1]);
 
