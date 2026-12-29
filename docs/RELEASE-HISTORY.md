@@ -1,5 +1,12 @@
 # Release history
 
+## Toward 1.3.0
+
+The betas since [1.2.0](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.2.0), newest first.
+
+- **[v1.3.0-beta.1](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.3.0-beta.1)** —
+  many counters on one card: the list scrolls under the total, a counter is dragged to its place or moved to the top, and the ones not needed are hidden.
+
 ## Toward 1.2.0
 
 The betas that led to [1.2.0](https://github.com/shinystarborne/shiny-knitting/releases/tag/v1.2.0), newest first.
