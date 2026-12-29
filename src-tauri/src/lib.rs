@@ -110,6 +110,8 @@ pub fn run() {
             commands::add_counter,
             commands::update_counter,
             commands::duplicate_counter,
+            commands::move_counter,
+            commands::set_counter_hidden,
             commands::set_counter_enabled,
             commands::count_rows,
             commands::count_counter,

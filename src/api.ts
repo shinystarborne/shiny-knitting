@@ -110,6 +110,8 @@ export interface Counter {
   hotkey: string;
   /** The rows it decreases on; `every` 0 when it has none. */
   decreases: Decreases;
+  /** Put away under the others; it counts as it did. */
+  hidden: boolean;
 }
 
 /** A decrease every `every` rows from the row after `after`, `times` times (0: to the counter's last row). */
@@ -1571,6 +1573,9 @@ export const api = {
     invoke<void>("update_counter", { id, name, target, excludedFromTotal, decreases }),
   /** The same counter again, after it: its rows and decreases, counting from 0, switched off. */
   duplicateCounter: (id: string) => invoke<Counter>("duplicate_counter", { id }),
+  /** Puts a counter before another one, or last with null. */
+  moveCounter: (id: string, before: string | null) => invoke<void>("move_counter", { id, before }),
+  setCounterHidden: (id: string, hidden: boolean) => invoke<void>("set_counter_hidden", { id, hidden }),
   setCounterEnabled: (patternId: string, projectId: string | null, id: string, enabled: boolean) =>
     invoke<CountOutcome>("set_counter_enabled", { patternId, projectId, id, enabled }),
   countRows: (patternId: string, projectId: string | null, delta: number) =>

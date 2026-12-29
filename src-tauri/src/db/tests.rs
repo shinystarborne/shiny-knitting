@@ -4272,6 +4272,68 @@ fn a_duplicate_has_the_settings_but_not_the_count_or_the_key() {
     delete_counter(&conn, &body.id).unwrap();
 }
 
+/// The names of a pattern's or a project's counters, in their order.
+fn counter_names(conn: &Connection, pattern: &str, project: &str) -> Vec<String> {
+    list_counters(conn, pattern, project).unwrap().into_iter().map(|c| c.name).collect()
+}
+
+#[test]
+fn a_counter_is_moved_before_another_or_last() {
+    let conn = test_db();
+    let p = sample(&conn, "Raglan", "", "", &[]);
+    let [front, back, sleeve, collar] = ["Front", "Back", "Sleeve", "Collar"].map(|n| enabled_counter(&conn, &p.id, n, 0));
+    move_counter(&conn, &sleeve.id, Some(&front.id)).unwrap();
+    assert_eq!(counter_names(&conn, &p.id, ""), ["Sleeve", "Front", "Back", "Collar"]);
+    move_counter(&conn, &front.id, None).unwrap();
+    assert_eq!(counter_names(&conn, &p.id, ""), ["Sleeve", "Back", "Collar", "Front"]);
+    move_counter(&conn, &back.id, Some(&collar.id)).unwrap();
+    assert_eq!(counter_names(&conn, &p.id, ""), ["Sleeve", "Back", "Collar", "Front"], "already there");
+    let last = enabled_counter(&conn, &p.id, "Pocket", 0);
+    assert_eq!(counter_names(&conn, &p.id, "").last().unwrap(), "Pocket", "a new one still goes last");
+    delete_counter(&conn, &last.id).unwrap();
+}
+
+#[test]
+fn a_counter_is_not_moved_among_another_patterns() {
+    let conn = test_db();
+    let [mine, other] = ["Raglan", "Hat"].map(|n| sample(&conn, n, "", "", &[]));
+    let sleeve = enabled_counter(&conn, &mine.id, "Sleeve", 0);
+    enabled_counter(&conn, &mine.id, "Body", 0);
+    let crown = enabled_counter(&conn, &other.id, "Crown", 0);
+    assert!(move_counter(&conn, &sleeve.id, Some(&crown.id)).is_err());
+    assert!(move_counter(&conn, &sleeve.id, Some("gone")).is_err());
+    assert!(move_counter(&conn, "gone", None).is_err());
+    assert_eq!(counter_names(&conn, &mine.id, ""), ["Sleeve", "Body"]);
+    assert_eq!(counter_names(&conn, &other.id, ""), ["Crown"]);
+}
+
+#[test]
+fn a_hidden_counter_keeps_its_place_and_goes_on_counting() {
+    let conn = test_db();
+    let p = sample(&conn, "Raglan", "", "", &[]);
+    let sleeve = enabled_counter(&conn, &p.id, "Sleeve", 0);
+    enabled_counter(&conn, &p.id, "Body", 0);
+    set_counter_hidden(&conn, &sleeve.id, true).unwrap();
+    let out = count_rows(&conn, &p.id, "", 3).unwrap();
+    assert_eq!(out.counters.iter().map(|c| (c.name.as_str(), c.current, c.hidden)).collect::<Vec<_>>(), [("Sleeve", 3, true), ("Body", 3, false)]);
+    let me = project(&conn, "Mine", Some(&p.id));
+    assert!(list_counters(&conn, &p.id, &me.id).unwrap()[0].hidden, "a project starts with it hidden too");
+    assert!(!duplicate_counter(&conn, &sleeve.id).unwrap().hidden, "a copy just made is there to be seen");
+    set_counter_hidden(&conn, &sleeve.id, false).unwrap();
+    assert!(!list_counters(&conn, &p.id, "").unwrap()[0].hidden);
+    assert!(set_counter_hidden(&conn, "gone", true).is_err());
+}
+
+#[test]
+fn counters_from_before_hiding_are_all_shown() {
+    let conn = test_db();
+    let p = sample(&conn, "Raglan", "", "", &[]);
+    sleeve(&conn, &p.id);
+    conn.execute_batch("ALTER TABLE counters DROP COLUMN hidden;").unwrap();
+    super::migrate::migrate(&conn).unwrap();
+    assert!(!list_counters(&conn, &p.id, "").unwrap()[0].hidden);
+}
+
 #[test]
 fn a_project_starts_with_the_patterns_decreases() {
     let conn = test_db();

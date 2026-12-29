@@ -92,7 +92,8 @@ hides the ones you don't use, and nothing in them is lost.
 
 - **Count parts separately.** **+ Add** on the row counter makes a counter for a
   sleeve or a 12-row repeat. It can also play a sound when it is time to
-  decrease.
+  decrease. With many of them, drag the ones you need to the top by their names,
+  and hide the others under their **⋯**.
 - **Count while watching something.** **⧉** on the row counter opens it in a
   small window that stays on top of other programs.
 - **Mark your size.** Choose your size, and its numbers are marked all through

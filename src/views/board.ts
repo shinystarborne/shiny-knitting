@@ -171,8 +171,12 @@ const TOOLBAR: { kind: BoardKind; html: string; tabs?: Tab[] }[] = [
 
 /** The width a counter's or timer's card is laid out at, then zoomed to its card's size. */
 const FIT_W = 280;
-/** The least it is zoomed to: low enough for a small card with several counters to show all of them. */
+/** The least it is zoomed to. */
 const MIN_FIT = 0.15;
+/** With more counters than fit at this zoom, their list scrolls instead of getting too small to read. */
+const LIST_FIT = 0.85;
+/** The least of the list there is to see, at zoom 1: a counter and a bit of the next, so that it is seen to go on. */
+const LIST_LEAST = 110;
 
 /** The calculators a project's board can open, to save their result onto it. */
 export const BOARD_CALCULATORS: { key: string; label: string }[] = [
@@ -557,12 +561,12 @@ export class Board {
   private onDown(e: PointerEvent): void {
     if (e.button !== 0 && e.button !== 1) return;
     const target = e.target as HTMLElement;
-    if (target.closest(".board-tools, .board-zoom, button, input, select, a, .board-timer-auto")) return;
+    if (target.closest(".board-tools, .board-zoom, button, input, select, a, summary, .board-timer-auto")) return;
     const el = this.itemEl(target);
     // A log card's entries are read, scrolled and selected like a page: the
     // card is picked, not dragged. It moves by its header. So does a
-    // checklist's.
-    if (el && target.closest(".board-log-list, .board-steps-list, .board-sheet")) {
+    // checklist's, and the counter's, whose counters are dragged themselves.
+    if (el && target.closest(".board-log-list, .board-steps-list, .board-sheet, .counter-scroll")) {
       this.select(el.dataset.id!);
       return;
     }
@@ -1333,28 +1337,47 @@ export class Board {
     this.fitter.observe(card);
     const fit = card.querySelector<HTMLElement>(".board-fit");
     if (fit) this.fitter.observe(fit);
+    // Scrolled, the list is as tall whatever is in it: what is in it is watched.
+    const all = card.querySelector<HTMLElement>(".counter-all");
+    if (all) this.fitter.observe(all);
   }
 
   /**
    * What is in a counter's or timer's card, made as big as the card: laid out
    * at one width and zoomed, so a small card is all there, smaller, and a big
-   * one big. The counter's settings, open, fit its width and scroll.
+   * one big. The counter's settings, open, fit its width and scroll. Many
+   * counters stay big enough to read, and scroll under the total.
    */
   private fitCard(card: HTMLElement): void {
     const fit = card.querySelector<HTMLElement>(".board-fit");
     if (!fit) return;
+    const list = fit.querySelector<HTMLElement>(".counter-scroll");
+    const at = list?.scrollTop ?? 0;
+    card.classList.remove("counters-scroll");
+    fit.style.height = fit.style.width = "";
     fit.style.zoom = "1";
     const natural = Math.max(1, fit.offsetHeight);
     const byWidth = card.clientWidth / FIT_W;
     const open = !!fit.querySelector(".counter.settings-open");
-    let zoom = Math.max(MIN_FIT, Math.min(4, open ? byWidth : Math.min(byWidth, card.clientHeight / natural)));
+    let least = MIN_FIT;
+    if (list) {
+      const total = natural - list.offsetHeight;
+      least = Math.max(MIN_FIT, Math.min(byWidth, LIST_FIT, card.clientHeight / (total + Math.min(list.offsetHeight, LIST_LEAST))));
+    }
+    let zoom = Math.max(least, Math.min(4, open ? byWidth : Math.min(byWidth, card.clientHeight / natural)));
     fit.style.zoom = String(zoom);
     // Small, its words wrap a little otherwise and it grows: made to fit as it then is.
-    for (let i = 0; i < 3 && !open && zoom > MIN_FIT; i++) {
+    for (let i = 0; i < 3 && !open && zoom > least; i++) {
       const tall = fit.offsetHeight * zoom;
       if (tall <= card.clientHeight + 0.5) break;
-      zoom = Math.max(MIN_FIT, (zoom * card.clientHeight) / tall);
+      zoom = Math.max(least, (zoom * card.clientHeight) / tall);
       fit.style.zoom = String(zoom);
+    }
+    if (list && !open && fit.offsetHeight * zoom > card.clientHeight + 0.5) {
+      card.classList.add("counters-scroll");
+      fit.style.height = `${card.clientHeight / zoom}px`;
+      fit.style.width = `${card.clientWidth / zoom}px`;
+      list.scrollTop = at;
     }
     card.classList.toggle("fit-scrolls", open);
   }

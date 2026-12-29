@@ -1664,6 +1664,21 @@ body.heightening-highlight { cursor: ns-resize; user-select: none; }
 }
 .counter-row.due .counter-decrease { background: var(--decrease); color: #1b1405; font-weight: 700; }
 
+/* Room for a lit row's glow, which would be cut off where the list scrolls. */
+.counter-scroll { margin: -2px -8px; padding: 2px 8px; }
+/* Dragged by its name: a line where it would go. */
+.counter-list:not(.counter-tray *) .counter-name { cursor: grab; user-select: none; }
+.counter-row.moving { opacity: 0.4; }
+.counter-row.drop-before { box-shadow: 0 -6px 0 -3px var(--accent); }
+.counter-row.drop-after { box-shadow: 0 6px 0 -3px var(--accent); }
+/* The hidden ones, folded away at the bottom, in sight however far the list is scrolled. */
+.counter-tray { margin: 8px -8px 0; padding: 0 8px; border-top: 1px solid var(--border); background: var(--bg-raised); }
+.counter-list:empty + .counter-tray { margin-top: 0; }
+.counter-tray:not([open]) { position: sticky; bottom: 0; z-index: 1; }
+.counter-tray summary { padding: 7px 0; font-size: 12px; color: var(--text-dim); cursor: pointer; }
+.counter-tray summary:hover { color: var(--text); }
+.counter-tray summary.due { color: var(--decrease); font-weight: 600; }
+
 .counter-form { display: flex; flex-direction: column; gap: 12px; }
 .counter-form .dialog-field { margin: 0; }
 .counter-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -4441,6 +4456,11 @@ button.tag.shop-tag.on { background: var(--accent-soft); border-color: var(--acc
 .board-counter-slot { padding: 30px 12px 12px; }
 .board-counter-slot .project-counter { gap: 10px; }
 .board-item.fit-scrolls { overflow-y: auto; }
+/* More counters than there is room for: they scroll, the total above them stays. */
+.counters-scroll :is(.board-counter-slot, .project-counter, .counter-body, .counter-counters) { display: flex; flex-direction: column; min-height: 0; }
+.counters-scroll :is(.project-counter, .counter-body, .counter-counters, .counter-scroll) { flex: 1 1 0; min-height: 0; }
+.counters-scroll .counter-scroll { overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.counters-scroll .board-counter-slot { padding-bottom: 0; }
 /* The counter's settings under its gear: only the counts, until it is pressed. */
 .counter:not(.settings-open) .counter-setting { display: none !important; }
 .counter-gear.on { background: var(--accent-soft); border-color: var(--accent); }

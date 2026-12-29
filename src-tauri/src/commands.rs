@@ -560,6 +560,18 @@ pub fn duplicate_counter(state: State<'_, AppState>, id: String) -> CmdResult<Co
     db::duplicate_counter(&state.db(), &id)
 }
 
+/// Puts a counter before another one, or last without one.
+#[tauri::command]
+pub fn move_counter(state: State<'_, AppState>, id: String, before: Option<String>) -> CmdResult<()> {
+    db::move_counter(&state.db(), &id, before.as_deref())
+}
+
+/// Puts a counter away under the others, or back among them.
+#[tauri::command]
+pub fn set_counter_hidden(state: State<'_, AppState>, id: String, hidden: bool) -> CmdResult<()> {
+    db::set_counter_hidden(&state.db(), &id, hidden)
+}
+
 /// Gives a counter its own key (a physical key code), or clears it with "".
 #[tauri::command]
 pub fn set_counter_key(state: State<'_, AppState>, id: String, hotkey: String) -> CmdResult<()> {

@@ -48,6 +48,7 @@ pub(super) const STEPS: &[(&str, fn(&Connection) -> AppResult<()>)] = &[
     ("counters_without_pattern", counters_without_pattern),
     ("wish_yarn_weight", wish_yarn_weight),
     ("counter_decreases", counter_decreases),
+    ("counter_hidden", counter_hidden),
 ];
 
 /// Each step in a transaction of its own: one that fails partway (a disk
@@ -974,6 +975,11 @@ fn counter_decreases(conn: &Connection) -> AppResult<()> {
     add_column(conn, "counters", "dec_every", "INTEGER NOT NULL DEFAULT 0")?;
     add_column(conn, "counters", "dec_after", "INTEGER NOT NULL DEFAULT 0")?;
     add_column(conn, "counters", "dec_times", "INTEGER NOT NULL DEFAULT 0")
+}
+
+/// Whether a counter is put away under the others.
+fn counter_hidden(conn: &Connection) -> AppResult<()> {
+    add_column(conn, "counters", "hidden", "INTEGER NOT NULL DEFAULT 0")
 }
 
 /// The size knitted from a pattern.

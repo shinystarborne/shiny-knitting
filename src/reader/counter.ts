@@ -26,6 +26,10 @@ import { lastCounted, noteCounted, sinceLabel } from "./last-count";
  * decreases: the counter lights up, and a sound is heard, when the row about
  * to be knitted is one of them.
  *
+ * With many of them the list scrolls under the total, which stays. The ones
+ * needed are kept in sight by dragging them up by their names, or by hiding
+ * the others: those are folded away at the bottom, and count as they did.
+ *
  * Large + and - buttons are deliberate: they get clicked one-handed, without
  * aiming, while the eyes stay on the needles. The keyboard mirrors them, Shift
  * for larger steps, and a click sound confirms the press registered.
@@ -46,6 +50,8 @@ export class RowCounter {
   // Element references, kept to avoid re-querying on every render.
   private totalValue!: HTMLElement;
   private counterList!: HTMLElement;
+  /** The hidden counters, folded away under the others. */
+  private tray!: HTMLDetailsElement;
   private soundButton!: HTMLButtonElement;
   private sinceLine!: HTMLElement;
   /** Ticks the "Last counted" line each second, while the counter is on the page. */
@@ -114,7 +120,15 @@ export class RowCounter {
             <label>Counters</label>
             <button class="ghost" data-act="add-counter" title="Add a counter for a part counted separately">+ Add</button>
           </div>
-          <ul data-el="counterlist" class="counter-list"></ul>
+          <div class="counter-scroll">
+            <div class="counter-all">
+              <ul data-el="counterlist" class="counter-list"></ul>
+              <details class="counter-tray" data-el="tray" hidden>
+                <summary data-el="tray-says"></summary>
+                <ul data-el="traylist" class="counter-list"></ul>
+              </details>
+            </div>
+          </div>
           <p class="hint counter-setting">
             The dot turns a counter on or off. An off counter keeps its count but
             stops counting. Several can be on at once.
@@ -160,12 +174,14 @@ export class RowCounter {
 
     this.totalValue = this.q('[data-el="total"]');
     this.counterList = this.q('[data-el="counterlist"]');
+    this.tray = this.q('[data-el="tray"]');
     this.soundButton = this.q('[data-act="sound"]');
     this.sinceLine = this.q('[data-el="since"]');
     this.paintSoundButton();
     this.bindDecreaseSound();
 
     this.root.addEventListener("click", (e) => this.onClick(e));
+    this.counterList.addEventListener("pointerdown", (e) => this.onGrab(e));
     // A sound picked is heard at once, and switched on if it was off.
     this.q<HTMLSelectElement>('[data-el="sound-pick"]').addEventListener("change", (e) => {
       setClickSound((e.target as HTMLSelectElement).value as ClickSound);
@@ -273,6 +289,18 @@ export class RowCounter {
           this.show(copy.id);
         }
         break;
+      case "c-top":
+        if (id) await this.move(id, this.counters.find((c) => !c.hidden)?.id ?? null);
+        break;
+      case "c-hide":
+      case "c-show":
+        if (id) {
+          await api.setCounterHidden(id, act === "c-hide");
+          await this.refresh();
+          this.tell();
+          if (act === "c-show") this.show(id);
+        }
+        break;
       case "c-del":
         if (id) await this.removeCounter(id);
         break;
@@ -322,9 +350,12 @@ export class RowCounter {
   private async count(delta: number, moveLine = true): Promise<void> {
     const outcome = await api.countRows(this.patternId, this.projectId, delta);
     playClick(delta < 0);
-    if (reachedDecrease(this.counters, outcome.counters)) playDecreaseSound();
+    const decrease = reachedDecrease(this.counters, outcome.counters);
+    if (decrease) playDecreaseSound();
     noteCounted(this.patternId, this.projectId);
     this.apply(outcome);
+    // The one to decrease on may be further down the list.
+    if (decrease) this.show(this.counterList.querySelector<HTMLElement>(".counter-row.due")?.dataset.id);
     this.tell(delta);
     // The timer hears it: a project's card may keep the timer by the counter.
     if (this.projectId) rowsCounted(this.projectId, delta);
@@ -384,9 +415,92 @@ export class RowCounter {
     this.show(created.id);
   }
 
-  /** Nudges a new counter into view, so it is visible where it landed. */
-  private show(id: string): void {
-    this.counterList.querySelector(`[data-id="${id}"]`)?.scrollIntoView({ block: "nearest" });
+  /**
+   * Scrolls the list to a counter: a new one, or one with a decrease. Only the
+   * list, or the card with its settings open, and never the board around it.
+   * After two frames, as the card is fitted again to what is new in it first.
+   */
+  private show(id: string | undefined): void {
+    if (!id) return;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const row = this.root.querySelector<HTMLElement>(`.counter-row[data-id="${id}"]`);
+      for (const box of [row?.closest<HTMLElement>(".counter-scroll"), row?.closest<HTMLElement>(".board-item")]) {
+        if (!row || !box || box.scrollHeight <= box.clientHeight) continue;
+        const [r, b] = [row.getBoundingClientRect(), box.getBoundingClientRect()];
+        // The card and the board around it are zoomed: what is seen, in the box's own pixels.
+        const scale = b.height / box.offsetHeight || 1;
+        if (r.top < b.top) box.scrollTop -= (b.top - r.top) / scale;
+        else if (r.bottom > b.bottom) box.scrollTop += (r.bottom - b.bottom) / scale;
+      }
+    }));
+  }
+
+  /** Puts a counter before another one, or last. */
+  private async move(id: string, before: string | null): Promise<void> {
+    if (id === before) return;
+    await api.moveCounter(id, before);
+    await this.refresh();
+    this.tell();
+    this.show(id);
+  }
+
+  /**
+   * A counter dragged by its name to another place, a line showing where.
+   * A finger scrolls the list instead: its ⋯ has Move to top.
+   */
+  private onGrab(e: PointerEvent): void {
+    const id = closestEl(e.target, ".counter-name")?.closest<HTMLElement>(".counter-row")?.dataset.id;
+    if (!id || e.button || e.pointerType === "touch") return;
+    const list = this.counterList;
+    const box = list.closest<HTMLElement>(".counter-scroll")!;
+    const rows = () => [...list.querySelectorAll<HTMLElement>(".counter-row")];
+    const from = e.clientY;
+    /** The counter it would go before, null for last; undefined until it moves. */
+    let before: string | null | undefined;
+    let timer = 0;
+    let y = from;
+    // Painted from what is there now: a row counted meanwhile makes the list anew.
+    const paint = () => {
+      const all = rows();
+      const next = all.find((r) => {
+        const b = r.getBoundingClientRect();
+        return y < b.top + b.height / 2;
+      });
+      before = next?.dataset.id ?? null;
+      for (const r of all) {
+        r.classList.toggle("moving", r.dataset.id === id);
+        r.classList.toggle("drop-before", r === next);
+        r.classList.toggle("drop-after", !next && r === all[all.length - 1]);
+      }
+      // Held at an edge, the list goes on scrolling.
+      const b = box.getBoundingClientRect();
+      if (y < b.top + 16) box.scrollTop -= 8;
+      else if (y > b.bottom - 16) box.scrollTop += 8;
+    };
+    const move = (m: PointerEvent) => {
+      y = m.clientY;
+      if (before === undefined && Math.abs(y - from) < 5) return;
+      if (!timer) timer = window.setInterval(paint, 40);
+      paint();
+    };
+    const end = (m: Event) => {
+      if (m instanceof KeyboardEvent && m.key !== "Escape") return;
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      window.removeEventListener("keydown", end, true);
+      window.clearInterval(timer);
+      for (const r of rows()) r.classList.remove("moving", "drop-before", "drop-after");
+      if (m.type !== "pointerup" || before === undefined) return;
+      // Before itself, or before the one after it: where it is already.
+      const all = rows().map((r) => r.dataset.id);
+      if (before === id || (all[all.indexOf(id) + 1] ?? null) === before) return;
+      void this.move(id, before).catch((err) => console.error("Moving a counter failed:", err));
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+    window.addEventListener("keydown", end, true);
   }
 
   private async editCounter(id: string, at: "name" | "decreases" = "name"): Promise<void> {
@@ -420,6 +534,9 @@ export class RowCounter {
         { key: "c-decreases", label: "Decreases…" },
         { key: "c-copy", label: "Duplicate" },
         { key: "c-key", label: c.hotkey ? `Key: ${keyLabel(c.hotkey)}…` : "Key…" },
+        "-",
+        ...(c.hidden || this.counters.find((x) => !x.hidden) === c ? [] : [{ key: "c-top", label: "Move to top" }]),
+        c.hidden ? { key: "c-show", label: "Show" } : { key: "c-hide", label: "Hide" },
         "-",
         { key: "c-reset", label: "Reset to 0" },
         { key: "c-del", label: "Remove", danger: true },
@@ -542,13 +659,18 @@ export class RowCounter {
     this.q('[data-act="key-up"]').textContent = keyLabel(this.keys.up);
     this.q('[data-act="key-down"]').textContent = keyLabel(this.keys.down);
 
-    if (!this.counters.length) {
-      this.counterList.innerHTML =
-        '<li class="counter-empty">No counters yet. + Add makes one for each part counted separately.</li>';
-      return;
-    }
+    const hidden = this.counters.filter((c) => c.hidden);
+    this.counterList.innerHTML = this.counters.length
+      ? this.counters.filter((c) => !c.hidden).map(rowHtml).join("")
+      : '<li class="counter-empty">No counters yet. + Add makes one for each part counted separately.</li>';
 
-    this.counterList.innerHTML = this.counters.map(rowHtml).join("");
+    this.tray.hidden = !hidden.length;
+    this.q('[data-el="traylist"]').innerHTML = hidden.map(rowHtml).join("");
+    // Hidden, a decrease is still said.
+    const due = hidden.filter((c) => c.enabled && decreaseState(c)?.due).map((c) => c.name);
+    const says = this.q('[data-el="tray-says"]');
+    says.textContent = `${hidden.length} hidden${due.length ? ` · ${due.join(", ")}: decrease` : ""}`;
+    says.classList.toggle("due", !!due.length);
   }
 
   /**
@@ -646,8 +768,8 @@ function rowHtml(c: Counter): string {
           <button class="counter-toggle" data-act="c-toggle" data-id="${id}"
             title="${c.enabled ? "On: click to turn off" : "Off: click to turn on"}"
             aria-label="${name}: ${c.enabled ? "on" : "off"}" aria-pressed="${c.enabled}">${c.enabled ? "●" : "○"}</button>
-          <span class="counter-name" title="${name}">${name}</span>${own}${key}
-          <button class="counter-menu" data-act="c-menu" data-id="${id}" title="Edit, decreases, duplicate, key, reset, remove" aria-label="${name}: more" aria-haspopup="menu" aria-expanded="false">⋯</button>
+          <span class="counter-name" title="${name}${c.hidden ? "" : ": drag to move"}">${name}</span>${own}${key}
+          <button class="counter-menu" data-act="c-menu" data-id="${id}" title="Edit, move, hide, reset, remove" aria-label="${name}: more" aria-haspopup="menu" aria-expanded="false">⋯</button>
         </div>
         <span class="counter-count${complete ? " complete" : ""}"><b>${c.current}</b>${c.target > 0 ? ` / ${c.target}` : ""}</span>
       </div>

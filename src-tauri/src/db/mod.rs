@@ -900,6 +900,7 @@ fn row_to_counter(row: &rusqlite::Row) -> rusqlite::Result<Counter> {
         position: row.get("position")?,
         hotkey: row.get("hotkey")?,
         decreases: Decreases { every: row.get("dec_every")?, after: row.get("dec_after")?, times: row.get("dec_times")? },
+        hidden: row.get::<_, i64>("hidden")? != 0,
     })
 }
 
@@ -955,6 +956,7 @@ pub fn add_counter(
         position,
         hotkey: String::new(),
         decreases,
+        hidden: false,
     })
 }
 
@@ -1003,6 +1005,40 @@ pub fn duplicate_counter(conn: &Connection, id: &str) -> AppResult<Counter> {
     )?;
     tx.commit()?;
     Ok(conn.query_row("SELECT * FROM counters WHERE id = ?1", params![new_id], row_to_counter)?)
+}
+
+/// Puts a counter before another one of the same pattern or project, or last.
+/// Only those that change places are written.
+pub fn move_counter(conn: &Connection, id: &str, before: Option<&str>) -> AppResult<()> {
+    let gone = |id: &str| AppError::NotFound(format!("No counter with id {id}."));
+    let of = conn
+        .query_row("SELECT * FROM counters WHERE id = ?1", params![id], row_to_counter)
+        .optional()?
+        .ok_or_else(|| gone(id))?;
+    let mut order = list_counters(conn, &of.pattern_id, &of.project_id)?;
+    order.retain(|c| c.id != id);
+    let at = match before {
+        Some(next) => order.iter().position(|c| c.id == next).ok_or_else(|| gone(next))?,
+        None => order.len(),
+    };
+    order.insert(at, of);
+    let tx = conn.unchecked_transaction()?;
+    for (place, c) in (0i64..).zip(&order) {
+        if c.position != place {
+            tx.execute("UPDATE counters SET position = ?2 WHERE id = ?1", params![c.id, place])?;
+        }
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+/// Puts a counter away under the others, or back among them.
+pub fn set_counter_hidden(conn: &Connection, id: &str, hidden: bool) -> AppResult<()> {
+    let changed = conn.execute("UPDATE counters SET hidden = ?2 WHERE id = ?1", params![id, hidden as i64])?;
+    if changed == 0 {
+        return Err(AppError::NotFound(format!("No counter with id {id}.")));
+    }
+    Ok(())
 }
 
 /// Gives a counter its own key, or takes it away with an empty string.
@@ -1232,8 +1268,8 @@ fn ensure_project_counter(conn: &Connection, pattern_id: &str, project_id: &str)
     };
     for c in own {
         tx.execute(
-            "INSERT INTO counters (id, pattern_id, project_id, name, target, current, enabled, excluded_from_total, position, hotkey, dec_every, dec_after, dec_times)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
+            "INSERT INTO counters (id, pattern_id, project_id, name, target, current, enabled, excluded_from_total, position, hotkey, dec_every, dec_after, dec_times, hidden)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
             params![
                 uuid::Uuid::new_v4().to_string(),
                 pattern_id,
@@ -1247,7 +1283,8 @@ fn ensure_project_counter(conn: &Connection, pattern_id: &str, project_id: &str)
                 c.hotkey,
                 c.decreases.every,
                 c.decreases.after,
-                c.decreases.times
+                c.decreases.times,
+                c.hidden as i64
             ],
         )?;
     }
@@ -1314,8 +1351,8 @@ pub(crate) fn carry_counts(conn: &Connection, project_id: &str, from: &str, to: 
         .collect::<Result<_, _>>()?;
     for c in own.into_iter().filter(|c| !have.contains(&c.name)) {
         conn.execute(
-            "INSERT INTO counters (id, pattern_id, project_id, name, target, current, enabled, excluded_from_total, position, hotkey, dec_every, dec_after, dec_times)
-             VALUES (?1,?2,?3,?4,?5,0,?6,?7,?8,'',?9,?10,?11)",
+            "INSERT INTO counters (id, pattern_id, project_id, name, target, current, enabled, excluded_from_total, position, hotkey, dec_every, dec_after, dec_times, hidden)
+             VALUES (?1,?2,?3,?4,?5,0,?6,?7,?8,'',?9,?10,?11,?12)",
             params![
                 uuid::Uuid::new_v4().to_string(),
                 to,
@@ -1327,7 +1364,8 @@ pub(crate) fn carry_counts(conn: &Connection, project_id: &str, from: &str, to: 
                 next,
                 c.decreases.every,
                 c.decreases.after,
-                c.decreases.times
+                c.decreases.times,
+                c.hidden as i64
             ],
         )?;
         next += 1;

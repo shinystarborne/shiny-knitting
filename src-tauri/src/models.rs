@@ -253,6 +253,9 @@ pub struct Counter {
     /// The rows it decreases on.
     #[serde(default)]
     pub decreases: Decreases,
+    /// Put away under the others. It counts as it did: on or off is apart.
+    #[serde(default)]
+    pub hidden: bool,
 }
 
 /// A counter's decreases: one every `every` rows, the first on the row after

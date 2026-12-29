@@ -40,7 +40,7 @@ const invoke = <T>(cmd: string, args: Record<string, unknown> = {}) =>
 
 const plan = (every: number, after: number, times = 0): Decreases => ({ every, after, times });
 const counter = (current: number, decreases: Decreases, target = 0, more: Partial<Counter> = {}): Counter => ({
-  id: "x", patternId: "", projectId: "", name: "Sleeve", target, current, enabled: true, excludedFromTotal: false, position: 0, hotkey: "", decreases, ...more,
+  id: "x", patternId: "", projectId: "", name: "Sleeve", target, current, enabled: true, excludedFromTotal: false, position: 0, hotkey: "", decreases, hidden: false, ...more,
 });
 
 function pure(results: CheckResult[]): void {

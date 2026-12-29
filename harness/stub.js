@@ -1296,7 +1296,7 @@ function outcome(patternId, projectId) {
     patternId,
     projectId: projectId || "",
     totalRows: pr.totalRows,
-    counters: clone(scopedCounters(patternId, projectId).map((c) => ({ projectId: "", decreases: cleanDecreases(), ...c }))),
+    counters: clone(scopedCounters(patternId, projectId).map((c) => ({ projectId: "", decreases: cleanDecreases(), hidden: false, ...c }))),
   };
 }
 /** As db::record_use: grams of a yarn used, with the metres they come to by its ball band. */
@@ -1620,7 +1620,7 @@ const handlers = {
   // return the whole outcome.
   list_counters: ({ patternId, projectId }) => {
     ensureProjectCounter(patternId, projectId);
-    return clone(scopedCounters(patternId, projectId).map((c) => ({ projectId: "", decreases: cleanDecreases(), ...c })));
+    return clone(scopedCounters(patternId, projectId).map((c) => ({ projectId: "", decreases: cleanDecreases(), hidden: false, ...c })));
   },
   add_counter: ({ patternId, projectId, input }) => {
     ensureProjectCounter(patternId, projectId);
@@ -1699,9 +1699,21 @@ const handlers = {
     const stem = n && base ? base : c.name;
     while (same.some((x) => x.name === `${stem} ${next}`)) next++;
     for (const x of same) if (x.position > c.position) x.position++;
-    const copy = { ...clone(c), id: `c${store.nextId++}`, name: `${stem} ${next}`, current: 0, enabled: false, hotkey: "", position: c.position + 1 };
+    const copy = { ...clone(c), id: `c${store.nextId++}`, name: `${stem} ${next}`, current: 0, enabled: false, hotkey: "", hidden: false, position: c.position + 1 };
     store.counters.push(copy);
     return clone(copy);
+  },
+  // As db::move_counter: before another of the same ones, or last.
+  move_counter: ({ id, before }) => {
+    const c = requireCounter(id);
+    const order = scopedCounters(c.patternId, c.projectId).filter((x) => x !== c);
+    const at = before == null ? order.length : order.findIndex((x) => x.id === before);
+    if (at < 0) throw new Error(`No counter with id ${before}.`);
+    order.splice(at, 0, c);
+    order.forEach((x, i) => (x.position = i));
+  },
+  set_counter_hidden: ({ id, hidden }) => {
+    requireCounter(id).hidden = hidden;
   },
   set_counter_enabled: ({ patternId, projectId, id, enabled }) => {
     const c = requireCounter(id);

@@ -273,6 +273,12 @@ pattern is chosen for it later, what was counted goes on with that pattern
 (and its counters are added); taken off, or the pattern deleted, the count
 stays with the project.
 
+With more counters than its card has room for, they stay big enough to read and
+scroll, under the project's total. Drag one by its name to another place, or
+choose **Move to top** under its **⋯**. **Hide**, there too, folds it away at the
+bottom of the card ("2 hidden"): it goes on counting while it is switched on, a
+decrease on it is said there, and **Show** brings it back.
+
 **Saved as you go.** The name and notes save a moment after typing stops, and
 a note on the board does too, so opening another tab straight away loses
 nothing.
